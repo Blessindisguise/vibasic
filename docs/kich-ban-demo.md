@@ -99,13 +99,15 @@ Quy ước: **chữ đậm** là nút hoặc ô trên màn hình; "Nói:" là l�
 4. **Bắt đầu lấy hàng**.
    - Nói: "Mỗi lúc chỉ một nhân viên giữ phiếu. Người khác mở phiếu chỉ xem được."
 5. Ở từng lô bấm **Chọn mã** → **Chọn tất cả** → **Lấy … sản phẩm**. Phiếu có 3 lô, thanh tiến độ tăng dần.
-   - Nói: "Thực tế nhân viên quét tem từng sản phẩm hoặc tem lô. Mã ngoài phiếu, sai lô FIFO hay thuộc lô bị khóa đều bị từ chối. Nút Chọn mã dùng khi tem khó quét. Phiếu giữ cả lô thì có thêm nút Lấy cả lô."
+   - Nói: "Thực tế nhân viên quét tem từng sản phẩm hoặc tem lô. Mã ngoài phiếu, sai lô FIFO hay thuộc lô bị khóa đều bị từ chối. Tem khó quét thì gõ vài số cuối vào ô quét rồi chọn mã trong gợi ý, hoặc dùng nút Chọn mã. Phiếu giữ cả lô thì có thêm nút Lấy cả lô."
+   - *(Có thể bỏ)* Gõ 4 số cuối của một mã còn "Chưa lấy" vào ô quét, bấm vào gợi ý để lấy. Ngay dưới ô quét hiện nút **Bỏ lấy mã này** và **Báo lỗi mã này**.
 6. **Báo hàng lỗi**:
    - **Tìm sản phẩm lỗi**: bấm chọn 1 mã Đũa tre.
    - **Mô tả lỗi**: `Hộp bị móp, đũa cong.`
    - Bấm **Lập biên bản**.
    - Nói: "Sản phẩm lỗi được tách ra, và hệ thống lấy ngay sản phẩm kế tiếp theo FIFO thay vào, không phải chờ Quản lý duyệt biên bản."
-7. Ở lô Đũa tre bấm **Chọn mã** → lấy 1 mã thay thế.
+7. Dưới ô quét hiện "Lấy SP-… thay SP-… (lô …)". Ở lô Đũa tre bấm **Chọn mã** → lấy mã thay thế đó.
+   - Nói: "Mã lỗi chuyển trạng thái Lỗi, để ở khu hàng lỗi cùng biên bản, không trả lên kệ."
 8. **Xác nhận giao hàng**:
    - **Người nhận hàng tại kho**: `Tài xế Nguyễn Văn Bình`
    - **Số điện thoại người nhận**: `0912 345 678`
