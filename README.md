@@ -196,6 +196,7 @@ Các tình huống demo chỉ chạy khi API vừa tạo DB mới, không chạy
 ## Tài liệu
 
 - [Hướng dẫn sử dụng](docs/huong-dan-su-dung.md): quy tắc, trạng thái và cách thao tác.
+- [Kịch bản demo 7–8 phút](docs/kich-ban-demo.md): chuẩn bị, thao tác và lời dẫn cho từng quy trình.
 - [Từ điển dữ liệu](docs/tu-dien-du-lieu.md): 22 bảng, từng cột, màn hình nào dùng bảng nào, quy trình từng bước. Ảnh trong tài liệu này nằm ở `docs/anh-giao-dien/`, chụp ngày 11/11/2026 trên bản dữ liệu mẫu cũ.
 - [Thay đổi so với CSDL trong báo cáo](docs/schema-changes.md).
 - Sơ đồ lớp: [ảnh](docs/so-do-lop.png), [PlantUML](docs/so-do-lop.puml), [Mermaid](docs/so-do-lop.mmd).

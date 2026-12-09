@@ -54,4 +54,5 @@ Chi tiết ở `docs/`. Ít nhất phải nhớ:
 - Tên và địa chỉ kho (Long Biên, Hà Nội) nằm ở hai chỗ phải giữ khớp nhau: `DbSeeder.Warehouse` (server) và `web/src/app/warehouse.ts` (tiêu đề màn hình, đầu chứng từ in). Dữ liệu mẫu dùng tên doanh nghiệp hư cấu, địa chỉ ở Hà Nội và Bắc Ninh.
 - `Seed/DemoScenarios.cs` dựng các việc đang dở của hôm nay bằng chính các service, để mọi trạng thái đều có mẫu khi demo. Chỉ `Program.cs` gọi bước này, khi DB vừa được tạo; test không gọi. Bước nào lỗi thì ghi log rồi bỏ qua.
 - Thêm trạng thái hoặc luồng mới thì thêm tình huống tương ứng vào `DemoScenarios`, rồi nạp lại DB để kiểm tra "0 bước bỏ qua".
+- `docs/kich-ban-demo.md` là kịch bản demo 7–8 phút. Kịch bản ghi đúng tên nút trên giao diện và dùng hàng, đơn, lô của dữ liệu mẫu. Đổi tên nút hoặc đổi dữ liệu demo thì sửa kịch bản theo.
 - Tài khoản mẫu, mật khẩu `Vibasic@123`: `quanly` (Quản lý), `nhanvien1`, `nhanvien2` (Nhân viên kho).
