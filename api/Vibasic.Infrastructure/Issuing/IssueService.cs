@@ -21,10 +21,24 @@ public record ScanResult(string Serial, string LotCode, string Sku, bool Already
 /// <summary>"Chọn mã": items newly marked picked by this call, and the issue's progress after it.</summary>
 public record PickResult(int Added, int Picked, int Total);
 
+/// <summary>An item of the issue swapped out for <paramref name="New"/> (FIFO), which is now reserved for it in lot <paramref name="LotCode"/>.</summary>
+public record Replacement(string Old, string New, string LotCode);
+
 /// <summary>Outcome of a defect report during picking (UC_08 3.1 / 3.2).</summary>
 /// <param name="Replaced">Items swapped out of this issue: the defective ones, or every item of a lot now quarantined.</param>
 /// <param name="ReturnPicked">Items already picked that must go back to the shelf (their lot is quarantined; never the defective ones).</param>
-public record DefectResult(List<string> ReportCodes, int Replaced, List<string> ReturnPicked, bool OnHold);
+/// <param name="Replacements">Which code now stands for which on this issue (empty when the issue was cancelled).</param>
+public record DefectResult(List<string> ReportCodes, int Replaced, List<string> ReturnPicked, bool OnHold, List<Replacement> Replacements);
+
+/// <summary>
+/// Type-ahead row for the pick scan field, limited to the issue's lots. Kind "lot" or "item".
+/// State: "open" (on the issue, not picked), "picked" (on the issue, picked), "swap" (another item of the same lot still on the
+/// shelf: scanning it takes it in place of an unpicked one), "blocked" (cannot be taken; <paramref name="Note"/> says why).
+/// For a lot, <paramref name="Remaining"/> is what the issue still has to pick there and <paramref name="WholeLot"/> whether the
+/// issue holds everything of it still on the shelf (one scan of the lot label takes it all).
+/// </summary>
+public record PickSuggestion(string Kind, string Code, string LotCode, string Sku, string ProductName, string Unit, string State,
+    string? Note = null, int Remaining = 0, bool WholeLot = false);
 
 /// <summary>
 /// Goods issue workflow: UC_07 (FIFO allocation, lập phiếu), UC_10 for issues, UC_08 (lấy hàng, quét, báo lỗi, giao hàng).
@@ -357,6 +371,78 @@ public class IssueService(VibasicDbContext db, CodeGenerator codes, IClock clock
         return new PickResult(removed, items.Count(i => i.PickedAt != null), items.Count);
     }
 
+    /// <summary>
+    /// Codes typed by hand in the pick scan field (label unreadable): lots of the issue whose code contains the text, then items of
+    /// those lots whose serial does — this issue's own, and the others still on the shelf, since any item of the lot may be scanned
+    /// in place of an unpicked one (X1). Separators are ignored, so the last digits are enough. Same thresholds as the lot lookup:
+    /// lots from 2 characters, items from 4.
+    /// </summary>
+    public async Task<List<PickSuggestion>> SuggestAsync(int id, string? q, int take = 8)
+    {
+        var text = CatalogService.Clean(q)?.ToUpperInvariant();
+        if (text is null || text.Length < 2) return [];
+        take = Math.Clamp(take, 1, 20);
+        var bare = text.Replace("-", "").Replace(" ", "");
+        bool Hit(string code) => code.Contains(text) || code.Replace("-", "").Contains(bare);
+
+        var issue = await db.GoodsIssues.AsNoTracking()
+            .Include(i => i.Details).ThenInclude(d => d.Items).ThenInclude(it => it.ReceiptDetail).ThenInclude(r => r.Receipt)
+            .Include(i => i.Details).ThenInclude(d => d.Items).ThenInclude(it => it.ReceiptDetail).ThenInclude(r => r.Product)
+            .SingleOrDefaultAsync(i => i.IssueId == id)
+            ?? throw new NotFoundException("Không tìm thấy phiếu xuất.");
+        var mine = issue.Details.SelectMany(d => d.Items).ToList();
+        var lots = mine.GroupBy(i => i.ReceiptDetailId)
+            .Select(g => (Lot: g.First().ReceiptDetail, Items: g.ToList()))
+            .ToDictionary(x => x.Lot.ReceiptDetailId);
+        var lotIds = lots.Keys.ToList();
+        var onShelf = await db.StockItems
+            .Where(i => lotIds.Contains(i.ReceiptDetailId) && (i.Status == ItemStatus.InStock || i.Status == ItemStatus.Reserved))
+            .GroupBy(i => i.ReceiptDetailId).Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+
+        var result = new List<PickSuggestion>();
+        foreach (var (lot, items) in lots.Values.Where(x => Hit(x.Lot.LotCode)).OrderBy(x => x.Lot.Receipt.ReceiptDate).ThenBy(x => x.Lot.ReceiptDetailId))
+        {
+            var remaining = items.Count(i => i.PickedAt is null);
+            var state = lot.Status != LotStatus.Normal ? "blocked" : remaining == 0 ? "picked" : "open";
+            result.Add(new PickSuggestion("lot", lot.LotCode, lot.LotCode, lot.Product.SKU, lot.Product.ProductName, lot.Product.Unit, state,
+                lot.Status != LotStatus.Normal ? $"Lô đang “{Labels<LotStatus>.ToLabel(lot.Status)}”" : null,
+                remaining, items.Count == onShelf.GetValueOrDefault(lot.ReceiptDetailId)));
+        }
+        if (bare.Length < 4 || result.Count >= take) return result.Take(take).ToList();
+
+        // Items that left the warehouse (issued, lost, disposed) are not in anyone's hands at the shelf, so they are not offered.
+        var found = await db.StockItems
+            .Where(i => lotIds.Contains(i.ReceiptDetailId)
+                && (i.Status == ItemStatus.InStock || i.Status == ItemStatus.Reserved || i.Status == ItemStatus.Defective)
+                && (i.SerialCode.Contains(text) || i.SerialCode.Replace("-", "").Contains(bare)))
+            .OrderBy(i => i.SerialCode).Take(500)
+            .Select(i => new { i.ItemId, i.SerialCode, i.Status, i.PickedAt, i.ReceiptDetailId })
+            .ToListAsync();
+        var mineById = mine.ToDictionary(i => i.ItemId);
+        var rows = found.Select(i =>
+        {
+            var lot = lots[i.ReceiptDetailId].Lot;
+            string state;
+            string? note = null;
+            if (mineById.TryGetValue(i.ItemId, out var own))
+            {
+                state = own.PickedAt is not null ? "picked" : lot.Status != LotStatus.Normal ? "blocked" : "open";
+                if (state == "blocked") note = $"Lô đang “{Labels<LotStatus>.ToLabel(lot.Status)}”";
+            }
+            else if (i.Status == ItemStatus.Defective) (state, note) = ("blocked", "Đã có biên bản lỗi");
+            else if (lot.Status != LotStatus.Normal) (state, note) = ("blocked", $"Lô đang “{Labels<LotStatus>.ToLabel(lot.Status)}”");
+            else if (i.PickedAt is not null) (state, note) = ("blocked", "Đã lấy cho phiếu xuất khác");
+            // Same rule as ScanAsync: a swap needs an unpicked item of this lot on the issue.
+            else if (lots[i.ReceiptDetailId].Items.Any(x => x.PickedAt is null)) state = "swap";
+            else (state, note) = ("blocked", "Phiếu đã lấy đủ ở lô này");
+            return new PickSuggestion("item", i.SerialCode, lot.LotCode, lot.Product.SKU, lot.Product.ProductName, lot.Product.Unit, state, note);
+        });
+        int Rank(string s) => s switch { "open" => 0, "swap" => 1, "picked" => 2, _ => 3 };
+        result.AddRange(rows.OrderBy(r => Rank(r.State)).ThenBy(r => !r.Code.StartsWith(text)).ThenBy(r => r.Code).Take(take - result.Count));
+        return result;
+    }
+
     /// <summary>The issue's items, and those named by <paramref name="serials"/> (all must be on the issue: all or nothing).</summary>
     private static (List<StockItem> Items, List<StockItem> Chosen) Chosen(GoodsIssue issue, List<string>? serials, string emptyMessage)
     {
@@ -426,12 +512,14 @@ public class IssueService(VibasicDbContext db, CodeGenerator codes, IClock clock
             replace = defective.Select(i => i.ItemId).ToList();
             returnPicked = [];
         }
+        var swapped = new List<(int IssueId, Replacement Swap)>();
         var held = await ReplaceReservedAsync(replace, wholeLot ? lotIds : [],
-            wholeLot ? "Không đủ hàng thay thế cho sản phẩm thuộc lô bị cách ly." : "Không đủ hàng thay thế cho sản phẩm lỗi.");
+            wholeLot ? "Không đủ hàng thay thế cho sản phẩm thuộc lô bị cách ly." : "Không đủ hàng thay thế cho sản phẩm lỗi.", swapped);
         foreach (var item in defective) Abnormal.Defects.Mark(item, now);
         await db.SaveChangesAsync();
         await replenish.CheckLotsAsync(lotIds);
-        return new DefectResult(reports, wholeLot ? mineBefore.Count : defective.Count, returnPicked, held.Contains(issue.IssueId));
+        return new DefectResult(reports, wholeLot ? mineBefore.Count : defective.Count, returnPicked, held.Contains(issue.IssueId),
+            swapped.Where(s => s.IssueId == issue.IssueId).Select(s => s.Swap).OrderBy(s => s.Old).ToList());
     }
 
     /// <summary>
@@ -527,7 +615,9 @@ public class IssueService(VibasicDbContext db, CodeGenerator codes, IClock clock
     /// Take the given reserved items off their issues and refill each line by FIFO from lots other than <paramref name="excludeLots"/>.
     /// Used when a lot is quarantined and when a stocktake finds reserved items missing. Does not save.
     /// </summary>
-    public async Task<HashSet<int>> ReplaceReservedAsync(List<int> itemIds, List<int> excludeLots, string cancelReason)
+    /// <param name="swapped">When given, receives every swap made: the issue, the code taken off and the code reserved in its place.</param>
+    public async Task<HashSet<int>> ReplaceReservedAsync(List<int> itemIds, List<int> excludeLots, string cancelReason,
+        List<(int IssueId, Replacement Swap)>? swapped = null)
     {
         var affected = await db.StockItems
             .Include(i => i.IssueDetail!).ThenInclude(d => d.Issue).ThenInclude(i => i.Order)
@@ -568,6 +658,7 @@ public class IssueService(VibasicDbContext db, CodeGenerator codes, IClock clock
             }
             foreach (var (line, old, replacement) in swaps)
             {
+                swapped?.Add((issue.IssueId, new Replacement(old.SerialCode, replacement.SerialCode, replacement.ReceiptDetail.LotCode)));
                 Unreserve(old);
                 replacement.Status = ItemStatus.Reserved;
                 replacement.IssueDetail = line;

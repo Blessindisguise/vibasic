@@ -1,7 +1,8 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  AlertBanner, ApprovalStepper, Button, Checkbox, DataTable, EmptyState, LotCard, ScanInput, SearchField, TextField, type DataTableColumn,
+  AlertBanner, ApprovalStepper, Button, Checkbox, DataTable, EmptyState, LotCard, ScanInput, SearchField, StatusBadge, TextField,
+  type DataTableColumn, type Suggestion,
 } from '../../design';
 import { ConfirmDialog } from '../../app/ConfirmDialog';
 import { ApiError } from '../../app/api';
@@ -15,8 +16,8 @@ import { suggestFrom } from '../../app/suggest';
 import { IssueStatusBadge } from '../../app/statusBadges';
 import { fieldErrors, formError } from '../../app/catalog';
 import {
-  pickHoldExpired, pickHoldUntil, useDeliver, useIssue, usePick, usePicker, useReportDefect, useScan, useUnpick,
-  type IssueLine, type IssueRow, type IssueView, type PickLot,
+  pickHoldExpired, pickHoldUntil, useDeliver, useIssue, useIssueSuggest, usePick, usePicker, useReportDefect, useScan, useUnpick,
+  type DefectResult, type IssueLine, type IssueRow, type IssueView, type PickLot, type PickSuggestState, type PickSuggestion,
 } from '../../app/issuing';
 import { useMediaQuery } from '../../app/useMediaQuery';
 import { OrderContact } from './OrderContact';
@@ -260,16 +261,38 @@ function ReportsPanel({ reports, touch }: { reports: ReportRow[]; touch: boolean
   );
 }
 
+/** What a typed code would do, shown on its suggestion row (server: IssueService.SuggestAsync). */
+const PICK_STATE: Record<PickSuggestState, { status: 'pending' | 'approved' | 'info' | 'rejected'; label: string; icon: string }> = {
+  open: { status: 'pending', label: 'Chưa lấy', icon: 'hourglass' },
+  picked: { status: 'approved', label: 'Đã lấy', icon: 'circle-check' },
+  swap: { status: 'info', label: 'Cùng lô, đổi được', icon: 'refresh-cw' },
+  blocked: { status: 'rejected', label: 'Không lấy được', icon: 'circle-x' },
+};
+
+function PickStateMeta({ s }: { s: PickSuggestion }) {
+  const m = PICK_STATE[s.state];
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontVariantNumeric: 'tabular-nums' }}>
+      {s.kind === 'lot' && s.state === 'open' && <span>{s.wholeLot ? 'Lấy cả lô' : 'Còn'} {fmt(s.remaining)} {s.unit}</span>}
+      {s.note && <span className="vb-muted">{s.note}</span>}
+      <StatusBadge status={m.status} label={m.label} icon={m.icon} />
+    </span>
+  );
+}
+
 /** UC_08: scan every item on the pick list (lot by lot, FIFO), report defects, then confirm delivery. */
 function PickingPanel({ view }: { view: IssueView }) {
   const { header: h, lines } = view;
   const scan = useScan(h.id);
+  const unpick = useUnpick(h.id);
   const picker = usePicker();
   const toast = useToast();
   // Phones: only the scan field stays pinned on top, the buttons scroll with the page (the pinned block would hide the list).
   const phone = useMediaQuery('(max-width: 767px)');
   const [code, setCode] = useState('');
-  const [feedback, setFeedback] = useState<{ state: 'success' | 'error' | 'idle'; message: string; key: number } | null>(null);
+  const codeSuggest = useIssueSuggest(h.id, code);
+  /** `serial`: the item the quick actions under the field ("Bỏ lấy mã này", "Báo lỗi mã này") apply to. */
+  const [feedback, setFeedback] = useState<{ state: 'success' | 'error' | 'idle'; message: string; key: number; serial?: string } | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [defectOpen, setDefectOpen] = useState(false);
@@ -282,10 +305,13 @@ function PickingPanel({ view }: { view: IssueView }) {
   const picked = lines.reduce((s, l) => s + l.picked, 0);
   const done = total > 0 && picked === total;
 
-  /** Bring a line into view and say which lot and codes to take next (FIFO). */
-  const focusLine = (line: IssueLine) => {
+  const showLine = (line: IssueLine) => {
     setFocused(line.detailId);
     document.getElementById(`line-${line.detailId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  /** Bring a line into view and say which lot and codes to take next (FIFO). */
+  const focusLine = (line: IssueLine) => {
+    showLine(line);
     const next = nextPick(line);
     let message: string;
     if (!next) message = `Đã lấy đủ ${fmt(line.quantity)} ${line.unit} ${line.sku}.`;
@@ -298,13 +324,19 @@ function PickingPanel({ view }: { view: IssueView }) {
   };
   const lineFields = (l: IssueLine) => [l.sku, l.productName, ...l.lots.map(x => x.lotCode)];
   const isSerial = (v: string) => /^SP-/i.test(v.trim());
-  const suggestions = isSerial(code) ? [] : suggestFrom(lines, code, lineFields, l => {
+  // Codes typed by hand (label unreadable): lots and items of the issue's lots, from the server; then products by SKU or name.
+  const codeRows: Suggestion<PickSuggestion | IssueLine>[] = code.trim().length < 2 ? [] : (codeSuggest.data ?? []).map(s => ({
+    key: `${s.kind}-${s.code}`, label: s.code, value: s, meta: <PickStateMeta s={s} />,
+    hint: s.kind === 'lot' ? `Mã lô · ${s.sku} ${s.productName}` : `Lô ${s.lotCode} · ${s.sku} ${s.productName}`,
+  }));
+  const lineRows = isSerial(code) ? [] : suggestFrom(lines, code, l => [l.sku, l.productName], l => {
     const next = nextPick(l);
     return {
-      key: String(l.detailId), label: l.sku, hint: l.productName,
+      key: `line-${l.detailId}`, label: l.sku, hint: l.productName,
       meta: <span style={{ fontVariantNumeric: 'tabular-nums' }}>{next ? `còn ${fmt(l.quantity - l.picked)} · lô ${next.lot.lotCode}` : 'Đã đủ'}</span>,
     };
   });
+  const suggestions = [...codeRows, ...lineRows].slice(0, 8);
 
   const submitScan = (value: string) => {
     const v = value.trim();
@@ -325,8 +357,8 @@ function PickingPanel({ view }: { view: IssueView }) {
         const line = lines.find(l => l.sku === r.sku);
         if (line) setFocused(line.detailId);
         setFeedback({
-          state: 'success', key: Date.now(),
-          message: r.alreadyPicked ? (lotLine ? `Lô ${r.lotCode} đã lấy đủ.` : `${r.serial} đã quét trước đó.`)
+          state: 'success', key: Date.now(), serial: lotLine ? undefined : r.serial,
+          message: r.alreadyPicked ? (lotLine ? `Lô ${r.lotCode} đã lấy đủ.` : `${r.serial} đã lấy trước đó.`)
             : r.lotPicked > 0 ? `Đã lấy cả lô ${r.lotCode} · ${fmt(r.lotPicked)} ${line?.unit ?? ''} · ${r.picked}/${r.total}`
             : r.replacedSerial ? `Nhận ${r.serial} thay cho ${r.replacedSerial} (cùng lô ${r.lotCode}) · ${r.picked}/${r.total}`
             : `Đúng: ${r.serial} · lô ${r.lotCode} · ${r.picked}/${r.total}`,
@@ -340,6 +372,82 @@ function PickingPanel({ view }: { view: IssueView }) {
       },
     });
   };
+
+  /** A code picked from the suggestions does what scanning its label would; a picked one offers "Bỏ lấy mã này". */
+  const pickSuggestion = (s: Suggestion) => {
+    const value = s.value as PickSuggestion | IssueLine | undefined;
+    if (!value) return;
+    if (!('kind' in value)) { focusLine(value); return; }
+    setCode('');
+    const line = lines.find(l => l.sku === value.sku);
+    if (value.kind === 'item') {
+      if (value.state !== 'picked') { submitScan(value.code); return; }
+      if (line) showLine(line);
+      setLastSerial(value.code);
+      setFeedback({ state: 'idle', key: Date.now(), serial: value.code, message: `${value.code} đã lấy (lô ${value.lotCode}).` });
+      return;
+    }
+    const lot = line?.lots.find(x => x.lotCode === value.code);
+    if (!line || !lot) return;
+    // The whole rest of the lot goes in one step, as with its label; otherwise tick its codes.
+    if (value.state === 'open' && value.wholeLot) { submitScan(value.code); return; }
+    showLine(line);
+    if (value.state === 'open') { setChoosing({ line, lot, mode: 'pick' }); return; }
+    setFeedback({
+      state: value.state === 'blocked' ? 'error' : 'idle', key: Date.now(),
+      message: value.state === 'picked' ? `Lô ${value.code} đã lấy đủ.` : `Lô ${value.code}: ${value.note ?? 'không lấy được'}.`,
+    });
+  };
+
+  /** "Bỏ lấy mã này": the item goes back on its lot's shelf, still reserved for this issue. */
+  const unpickOne = (serial: string) => unpick.mutate([serial], {
+    onSuccess: r => {
+      setLastSerial(null);
+      setFeedback({
+        state: 'success', key: Date.now(),
+        message: r.added > 0
+          ? `Đã bỏ lấy ${serial}: để lại kệ của lô, mã vẫn giữ chỗ cho phiếu và phải lấy lại · ${r.picked}/${r.total}`
+          : `${serial} chưa được lấy, không cần bỏ lấy.`,
+      });
+    },
+    onError: e => setFeedback({ state: 'error', key: Date.now(), message: e.message }),
+  });
+
+  /** Say which code now stands in for the defective one, and where the defective one goes (it is "Lỗi", not for the shelf). */
+  const afterDefect = (r: DefectResult, defective: string[], wholeLot: boolean) => {
+    setLastSerial(null);
+    const reports = r.reportCodes.join(', ');
+    if (r.onHold) {
+      toast({
+        tone: 'danger', title: `Không đủ hàng thay thế, phiếu ${h.code} đã hủy`,
+        message: `Đã lập ${reports}. Để hàng lỗi ở khu hàng lỗi. Trả toàn bộ hàng đã lấy của phiếu về kệ (trạng thái Trong kho). Đơn chờ lập phiếu mới khi có hàng.`,
+      });
+      return;
+    }
+    const swaps = r.replacements;
+    const swapText = swaps.length === 0 ? ''
+      : swaps.length <= 3 ? ` ${swaps.map(s => `Lấy ${s.new} thay ${s.old} (lô ${s.lotCode})`).join('; ')}.`
+      : ` Đã đổi ${fmt(swaps.length)} mã sang lô ${[...new Set(swaps.map(s => s.lotCode))].join(', ')}, xem danh sách bên dưới.`;
+    setFeedback({
+      state: 'idle', key: Date.now(),
+      message: `${defective.join(', ')} chuyển “Lỗi”: để ở khu hàng lỗi cùng biên bản ${reports}, không trả lên kệ.${swapText}`
+        + (wholeLot ? '' : ' Hoặc quét bất kỳ sản phẩm tốt nào cùng lô.'),
+    });
+    const line = lines.find(l => l.lots.some(lot => lot.items.some(i => defective.includes(i.serial))));
+    if (line) showLine(line);
+    if (r.returnPicked.length > 0) setReturned(r.returnPicked);
+    toast({ tone: 'warning', title: `Đã lập ${reports}`, message: wholeLot ? 'Lô đã chuyển “Tạm cách ly”.' : undefined });
+  };
+
+  const scanMessage = feedback?.message
+    ?? 'Quét tem sản phẩm hoặc tem lô. Tem khó quét thì gõ vài số cuối của mã rồi chọn trong gợi ý, hoặc bấm “Chọn mã” ở từng lô.';
+  /** Quick actions on the item just scanned or chosen: put it back, or report it defective. */
+  const lastActions = feedback?.serial && (
+    <div className="vb-row" style={{ gap: 8 }}>
+      <Button variant="secondary" icon="undo-2" loading={unpick.isPending} onClick={() => unpickOne(feedback.serial!)}>Bỏ lấy mã này</Button>
+      <Button variant="danger-outline" icon="shield-alert" onClick={() => setDefectOpen(true)}>Báo lỗi mã này</Button>
+    </div>
+  );
 
   const actions = (
     <>
@@ -355,10 +463,10 @@ function PickingPanel({ view }: { view: IssueView }) {
         <div className="vb-panel__body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <ScanInput
             value={code} onChange={setCode} onSubmit={submitScan} autoFocus size="lg" scanKey={feedback?.key ?? 0}
-            label="Quét tem hoặc tìm hàng trong phiếu" placeholder="SP-…, SKU, tên hàng, mã lô" state={feedback?.state ?? 'idle'}
-            message={feedback?.message ?? 'Quét tem sản phẩm hoặc tem lô. Không quét được thì bấm “Chọn mã” ở từng lô.'}
-            suggestions={suggestions} onPickSuggestion={s => { const l = lines.find(x => String(x.detailId) === s.key); if (l) focusLine(l); }}
+            label="Quét tem hoặc tìm hàng trong phiếu" placeholder="Quét tem, hoặc gõ mã SP, mã lô, vài số cuối, SKU" state={feedback?.state ?? 'idle'}
+            message={scanMessage} suggestions={suggestions} onPickSuggestion={pickSuggestion}
           />
+          {lastActions}
           <div className="vb-row" style={{ gap: 12 }}>
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ height: 10, background: 'var(--grey-100)', borderRadius: 5, overflow: 'hidden' }}>
@@ -375,8 +483,12 @@ function PickingPanel({ view }: { view: IssueView }) {
       {returned && (
         <AlertBanner tone="warning" title={`Trả lại kệ ${fmt(returned.length)} sản phẩm đã lấy`} onDismiss={() => setReturned(null)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span>Lô bị nghi lỗi cả lô nên các sản phẩm này không còn thuộc phiếu. Để lại đúng kệ của lô, rồi đóng thông báo này.</span>
+            <span>
+              Lô bị nghi lỗi cả lô nên các sản phẩm này không còn thuộc phiếu. Trạng thái: Trong kho, lô “Tạm cách ly”, không xuất được
+              cho tới khi Quản lý xét biên bản. Để lại cùng chỗ với lô (không để chung với hàng lỗi), rồi bấm “Đã để lại kệ”.
+            </span>
             <SerialRanges serials={returned} />
+            <div><Button size="lg" variant="secondary" icon="check" onClick={() => setReturned(null)}>Đã để lại kệ</Button></div>
           </div>
         </AlertBanner>
       )}
@@ -429,8 +541,7 @@ function PickingPanel({ view }: { view: IssueView }) {
           onDone={message => { setFocused(choosing.line.detailId); setFeedback({ state: 'success', message, key: Date.now() }); }} />
       )}
       {defectOpen && (
-        <DefectDialog view={view} preselect={lastSerial} onClose={() => setDefectOpen(false)}
-          onDone={(msg, back) => { toast(msg); if (back.length > 0) setReturned(back); }} />
+        <DefectDialog view={view} preselect={lastSerial} onClose={() => setDefectOpen(false)} onDone={afterDefect} />
       )}
       {deliverOpen && <DeliverDialog view={view} onClose={() => setDeliverOpen(false)} />}
       <ConfirmDialog busy={picker.isPending}
@@ -507,8 +618,8 @@ function PickDialog({ issueId, line, lot, mode, onClose, onDone }: {
  */
 function DefectDialog({ view, preselect, onClose, onDone }: {
   view: IssueView; preselect: string | null; onClose: () => void;
-  /** `returned`: picked codes that left the issue and must go back on the shelf. */
-  onDone: (t: { tone: 'success' | 'warning' | 'danger'; title: string; message?: string }, returned: string[]) => void;
+  /** The caller says which codes replace the defective ones and what goes back on the shelf. */
+  onDone: (result: DefectResult, defective: string[], wholeLot: boolean) => void;
 }) {
   const report = useReportDefect(view.header.id);
   const [selected, setSelected] = useState<string[]>(preselect ? [preselect] : []);
@@ -530,17 +641,7 @@ function DefectDialog({ view, preselect, onClose, onDone }: {
 
   const submit = () => report.mutate({ serials: selected, description, wholeLot, handlingProposal: proposal }, {
     onSuccess: ({ result }) => {
-      onDone(result.onHold
-        ? { tone: 'danger', title: `Không đủ hàng thay thế, phiếu ${view.header.code} đã hủy`, message: `Đã lập ${result.reportCodes.join(', ')}. Đơn chờ lập phiếu mới khi có hàng.` }
-        : wholeLot
-          ? {
-            tone: 'warning', title: `Đã lập ${result.reportCodes.join(', ')}; lô đã tạm cách ly`,
-            message: `Đổi ${result.replaced} sản phẩm sang lô kế tiếp.${result.returnPicked.length ? ` Trả lại kệ ${result.returnPicked.length} sản phẩm đã lấy (danh sách trên màn hình).` : ''}`,
-          }
-          : {
-            tone: 'warning', title: `Đã lập ${result.reportCodes.join(', ')}`,
-            message: `Đã thay ${result.replaced} sản phẩm.`,
-          }, result.onHold ? [] : result.returnPicked);
+      onDone(result, selected, wholeLot);
       onClose();
     },
   });

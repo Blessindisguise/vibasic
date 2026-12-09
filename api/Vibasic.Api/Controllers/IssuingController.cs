@@ -168,6 +168,10 @@ public class IssuesController(VibasicDbContext db, IssueService issues) : Contro
     [HttpPost("{id:int}/pick"), Authorize(Policy = Policies.Staff)]
     public Task<PickResult> Pick(int id, PickInput input) => issues.PickAsync(id, input.Serials, User.UserId());
 
+    /// <summary>Type-ahead for codes typed by hand in the pick scan field: lots and items of this issue's lots.</summary>
+    [HttpGet("{id:int}/suggest"), Authorize(Policy = Policies.Staff)]
+    public Task<List<PickSuggestion>> Suggest(int id, string? q) => issues.SuggestAsync(id, q);
+
     /// <summary>"Bỏ lấy": items taken by mistake go back on the shelf, still reserved for the issue.</summary>
     [HttpPost("{id:int}/unpick"), Authorize(Policy = Policies.Staff)]
     public Task<PickResult> Unpick(int id, PickInput input) => issues.UnpickAsync(id, input.Serials, User.UserId());

@@ -196,6 +196,13 @@ Màn hình có ba tab: **Đơn chờ xuất**, **Lấy hàng**, **Phiếu xuất
    - Người nhận phiếu sau được bàn giao các mã đã quét trước đó, không phải quét lại.
 2. Quét tem từng sản phẩm.
    - Gõ SKU hoặc tên hàng để xem cần lấy lô nào tiếp theo.
+   - **Gõ tay khi tem khó quét:** gõ mã sản phẩm, mã lô hoặc vài số cuối (ví dụ `0023`) vào ô quét. Danh sách gợi ý chỉ gồm các lô của phiếu và các mã thuộc những lô đó, mỗi dòng ghi trạng thái:
+     - **Chưa lấy:** mã có trong phiếu. Bấm vào là lấy, như quét tem.
+     - **Cùng lô, đổi được:** sản phẩm khác của cùng lô còn trên kệ. Bấm vào thì hệ thống nhận mã này thay cho một mã chưa lấy cùng lô.
+     - **Đã lấy:** bấm vào để hiện nút **Bỏ lấy mã này**.
+     - **Không lấy được:** kèm lý do (đã có biên bản lỗi, lô tạm cách ly, đã lấy cho phiếu khác…).
+     - **Dòng mã lô:** phiếu lấy hết lô thì bấm vào là lấy cả lô. Nếu không, màn hình mở **Chọn mã** của lô đó.
+   - Sau mỗi lần quét hoặc chọn một mã, dưới ô quét có hai nút cho đúng mã đó: **Bỏ lấy mã này** (lấy nhầm) và **Báo lỗi mã này** (phát hiện lỗi khi đang cầm sản phẩm).
    - Lấy sai lô thì hệ thống báo lô đúng cần lấy trước.
    - **Quét tem lô (lấy nguyên lô):** chỉ dùng được khi phiếu lấy **toàn bộ** phần còn lại của lô. Điều kiện là không còn sản phẩm nào của lô nằm ngoài phiếu, kể cả sản phẩm đang giữ cho phiếu khác. Khi đó một lần quét đánh dấu đã lấy mọi sản phẩm của lô.
    - Nếu phiếu chỉ lấy một phần lô, quét tem lô sẽ bị từ chối, ví dụ "Phiếu chỉ lấy 49/72 cái của lô …". Khi đó quét từng tem sản phẩm, hoặc dùng **Chọn mã**.
@@ -206,10 +213,23 @@ Màn hình có ba tab: **Đơn chờ xuất**, **Lấy hàng**, **Phiếu xuất
    - **Bỏ lấy:** lô đã có mã được lấy thì có thêm nút này, dùng khi lấy nhầm hoặc bấm **Chọn tất cả** quá tay. Chọn các mã cần trả lại kệ rồi bấm **Bỏ lấy N sản phẩm**. Các mã đó vẫn giữ chỗ cho phiếu và phải lấy lại trước khi giao.
 3. **Nhường phiếu:** dừng lấy hàng. Các mã đã quét được giữ nguyên và bàn giao cho người nhận phiếu sau.
 4. **Báo hàng lỗi** khi lấy hàng:
-   - Chọn các sản phẩm lỗi trong danh sách của phiếu, có ô tìm theo mã, vài số cuối, mã lô hoặc SKU. Quét tem vào ô tìm cũng được: mã đó được chọn luôn, biên bản chưa được gửi. Ghi mô tả. Hệ thống lập biên bản bất thường, tách các sản phẩm đó khỏi tồn kho và **thay bằng sản phẩm kế tiếp theo FIFO**.
-   - Để sản phẩm lỗi ở khu hàng lỗi, rồi quét sản phẩm thay thế theo danh sách mới.
-   - **Nghi lỗi cả lô** (mốc, ẩm, lỗi sấy…): cả lô chuyển "Tạm cách ly" và không xuất cho tới khi quản lý xử lý. Các sản phẩm đã lấy từ lô đó được đổi sang lô kế tiếp; trả lại kệ các sản phẩm đã lấy từ lô đó.
-   - Không đủ hàng thay thế thì phiếu chuyển **Đã hủy** và đơn chuyển "Chờ xử lý". Trả lại kệ các mã ghi trên phiếu đã hủy; lập phiếu mới khi có hàng.
+   - Chọn các sản phẩm lỗi trong danh sách của phiếu, có ô tìm theo mã, vài số cuối, mã lô hoặc SKU. Quét tem vào ô tìm cũng được: mã đó được chọn luôn, biên bản chưa được gửi. Ghi mô tả. Hệ thống lập biên bản bất thường, tách các sản phẩm đó khỏi tồn kho và **thay ngay bằng sản phẩm kế tiếp theo FIFO**, không chờ quản lý duyệt.
+   - Dưới ô quét hiện rõ mã nào thay mã nào, ví dụ "Lấy SP-…0039 thay SP-…0024 (lô LOT-2611-008)". Lấy đúng mã đó, hoặc quét bất kỳ sản phẩm tốt nào cùng lô (hệ thống tự đổi chỗ giữ).
+   - Để sản phẩm lỗi ở **khu hàng lỗi** cùng biên bản, không trả lên kệ.
+   - **Nghi lỗi cả lô** (mốc, ẩm, lỗi sấy…): cả lô chuyển "Tạm cách ly" và không xuất cho tới khi quản lý xử lý. Các sản phẩm của lô trên phiếu được đổi sang lô kế tiếp. Các sản phẩm đã lấy từ lô đó hiện trong khung **Trả lại kệ**: để lại cùng chỗ với lô rồi bấm **Đã để lại kệ**.
+   - Không đủ hàng thay thế thì phiếu chuyển **Đã hủy** và đơn chuyển "Chờ xử lý". Trả toàn bộ hàng đã lấy của phiếu về kệ; lập phiếu mới khi có hàng.
+
+   **Hàng đang cầm khi có sự cố: để đâu, trạng thái gì**
+
+   | Tình huống | Sản phẩm | Trạng thái trên hệ thống | Để ở đâu |
+   |---|---|---|---|
+   | Bỏ lấy (lấy nhầm) | mã bỏ lấy | Đã giữ chỗ, vẫn thuộc phiếu nhưng chưa lấy | Lại kệ của lô; phải lấy lại trước khi giao |
+   | Báo hàng lỗi | mã lỗi | **Lỗi**: không tính vào tồn, không ai lấy được | **Khu hàng lỗi**, kèm biên bản; không trả lên kệ |
+   | Báo hàng lỗi | mã thay thế | Đã giữ chỗ cho phiếu | Lấy từ kệ |
+   | Nghi lỗi cả lô | các mã khác của lô đã lấy | Trong kho, lô **Tạm cách ly** (không xuất được) | Để lại cùng chỗ với lô |
+   | Phiếu bị hủy (không đủ hàng thay thế, khách hủy đơn) | mọi mã đã lấy | Trong kho | Trả về kệ của lô |
+   | Quản lý từ chối biên bản | mã lỗi | Trong kho | Đưa từ khu hàng lỗi về kệ |
+   | Biên bản xử lý xong | mã lỗi | Đã loại bỏ (trả NCC, tiêu hủy, thanh lý) hoặc Trong kho (sửa chữa) | Theo hướng xử lý |
 5. Quét đủ thì **Xác nhận giao hàng** và ghi biên bản giao hàng. Tồn kho trừ theo từng lô.
    - **Người nhận hàng tại kho** (bắt buộc): tài xế đến lấy hàng, hoặc khách tự đến lấy. Nút "Khách tự lấy" điền sẵn tên và số điện thoại của khách.
    - **Số điện thoại người nhận** và **biển số xe** (ví dụ 29C-123.45): không bắt buộc, nhưng nên ghi để liên lạc và đối chiếu khi hàng đã rời kho.

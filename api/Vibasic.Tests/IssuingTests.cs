@@ -257,6 +257,59 @@ public class IssuingTests
         await Assert.ThrowsAsync<RuleException>(() => c.Issues.UnpickAsync(issue.IssueId, [items[0].SerialCode], c.Staff2));
     }
 
+    // ---------------- Codes typed by hand in the scan field ----------------
+
+    [Fact]
+    public async Task Typed_codes_are_suggested_from_the_issue_lots_with_what_a_scan_would_do()
+    {
+        await using var c = await Setup();
+        var issue = await c.Ready("DH-T-S1", "DUA-02", 3);
+        var items = c.ItemsOf(issue).OrderBy(i => i.SerialCode).ToList();
+        var lotId = items[0].ReceiptDetailId;
+        Assert.All(items, i => Assert.Equal(lotId, i.ReceiptDetailId));
+        var free = await c.Db.StockItems.Where(i => i.ReceiptDetailId == lotId && i.Status == ItemStatus.InStock && i.IssueDetailId == null)
+            .OrderBy(i => i.SerialCode).FirstAsync();
+        await c.Issues.ScanAsync(issue.IssueId, items[0].SerialCode, c.Staff);
+
+        // The last digits are enough.
+        async Task<PickSuggestion> One(string serial) =>
+            Assert.Single(await c.Issues.SuggestAsync(issue.IssueId, serial[^4..]), s => s.Code == serial);
+        Assert.Equal("picked", (await One(items[0].SerialCode)).State);
+        Assert.Equal("open", (await One(items[1].SerialCode)).State);
+        Assert.Equal("swap", (await One(free.SerialCode)).State); // another item of the lot: a scan would take it instead
+
+        // A defect report names the code that now stands in for the defective one, and the defective one cannot be taken.
+        var result = await c.Issues.ReportDefectAsync(issue.IssueId, [items[2].SerialCode], "Đũa cong", c.Staff);
+        var lotCode = (await c.Db.GoodsReceiptDetails.SingleAsync(d => d.ReceiptDetailId == lotId)).LotCode;
+        Assert.Equal([new Replacement(items[2].SerialCode, free.SerialCode, lotCode)], result.Replacements);
+        var blocked = await One(items[2].SerialCode);
+        Assert.Equal("blocked", blocked.State);
+        Assert.Contains("biên bản lỗi", blocked.Note);
+        Assert.Equal("open", (await One(free.SerialCode)).State);
+
+        // The lot label: what the issue still has to pick there; not the whole lot, other items of it are free.
+        var lot = Assert.Single(await c.Issues.SuggestAsync(issue.IssueId, lotCode), s => s.Kind == "lot");
+        Assert.Equal(("open", 2, false), (lot.State, lot.Remaining, lot.WholeLot));
+
+        // Codes outside the issue's lots are not offered; one character is too few.
+        var other = await c.Db.StockItems.FirstAsync(i => i.ReceiptDetail.Product.SKU == "THT-01" && i.Status == ItemStatus.InStock);
+        Assert.DoesNotContain(await c.Issues.SuggestAsync(issue.IssueId, other.SerialCode), s => s.Code == other.SerialCode);
+        Assert.Empty(await c.Issues.SuggestAsync(issue.IssueId, "S"));
+    }
+
+    [Fact]
+    public async Task A_lot_the_issue_takes_whole_is_suggested_as_one_scan()
+    {
+        await using var c = await Setup();
+        var (free, newest) = FreeStock(c, "MUO-01");
+        var issue = await c.Ready("DH-T-S2", "MUO-01", free);
+
+        var lot = Assert.Single(await c.Issues.SuggestAsync(issue.IssueId, newest.LotCode.ToLower()), s => s.Kind == "lot");
+
+        Assert.True(lot.WholeLot);
+        Assert.Equal(("open", 30), (lot.State, lot.Remaining));
+    }
+
     [Fact]
     public async Task Issue_picked_by_choosing_every_code_can_be_delivered()
     {
@@ -308,6 +361,9 @@ public class IssuingTests
         Assert.False(result.OnHold);
         Assert.Equal(1, result.Replaced);
         Assert.Empty(result.ReturnPicked); // the good item already picked stays picked
+        var swap = Assert.Single(result.Replacements);
+        Assert.Equal((aItems[0].SerialCode, lot.LotCode), (swap.Old, swap.LotCode)); // the lot still has free items: same lot
+        Assert.Contains(c.ItemsOf(a), i => i.SerialCode == swap.New && i.PickedAt == null);
         Assert.Equal(LotStatus.Normal, lot.Status);
         var report = await c.Db.AbnormalReports.Include(r => r.Items).SingleAsync(r => r.IssueId == a.IssueId);
         Assert.Equal(ReportScope.Items, report.Scope);
@@ -374,6 +430,8 @@ public class IssuingTests
         Assert.False(result.OnHold);
         Assert.Equal(2, result.Replaced);
         Assert.Equal([aItems[1].SerialCode], result.ReturnPicked);
+        Assert.Equal(aItems.Select(i => i.SerialCode).Order(), result.Replacements.Select(r => r.Old));
+        Assert.All(result.Replacements, r => Assert.NotEqual(lot.LotCode, r.LotCode)); // moved to the next lot
         Assert.Equal(LotStatus.Quarantined, lot.Status);
         var report = await c.Db.AbnormalReports.SingleAsync(r => r.IssueId == a.IssueId);
         Assert.Equal(AbnormalSource.Issue, report.SourceType);
@@ -407,6 +465,7 @@ public class IssuingTests
         var result = await c.Issues.ReportDefectAsync(issue.IssueId, [item.SerialCode], "Hộp gia vị bong keo", c.Staff);
 
         Assert.True(result.OnHold);
+        Assert.Empty(result.Replacements);
         Assert.Equal(IssueStatus.Cancelled, issue.Status);
         Assert.Equal(OrderStatus.OnHold, order.Status);
         Assert.NotNull(issue.CancelReason);

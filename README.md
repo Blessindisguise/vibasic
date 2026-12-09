@@ -59,7 +59,7 @@ Có hai vai trò, đều dùng app qua trình duyệt trên máy tính:
 |---|---|
 | `api/` | ASP.NET Core 8 Web API, Entity Framework Core 8, SQL Server, JWT, BCrypt, Cronos (job định kỳ), Swagger |
 | `web/` | React 18, TypeScript, Vite, React Router, TanStack Query, JsBarcode; style bằng design system riêng (`design-system/vibasic-design`) |
-| Kiểm thử | xUnit trên EF Core InMemory (93 test), ESLint |
+| Kiểm thử | xUnit trên EF Core InMemory (95 test), ESLint |
 | Tài liệu | UML (PlantUML, Mermaid), từ điển dữ liệu, hướng dẫn sử dụng |
 
 ## Kiến trúc
@@ -77,7 +77,7 @@ Web gọi API qua `/api/...`. Khi chạy dev, Vite chuyển các lời gọi nà
 | `Vibasic.Domain` | 22 lớp dữ liệu (`Entities.cs`) và trạng thái (`Enums.cs`). Trạng thái lưu trong DB bằng nhãn tiếng Việt, ví dụ "Chờ lấy hàng". |
 | `Vibasic.Infrastructure` | Toàn bộ quy tắc nghiệp vụ, mỗi nhóm một service: `Receiving` (nhập kho), `Issuing` (xuất kho FIFO, hủy đơn), `Stocktaking` (kiểm kê), `Abnormal` (biên bản bất thường), `Decision` (ROP, EOQ, cảnh báo, đề xuất), `Catalog` (danh mục). Kèm `VibasicDbContext`, `CodeGenerator` (mã phiếu, mã lô, mã sản phẩm), `Migrations` và `Seed` (dữ liệu mẫu). |
 | `Vibasic.Api` | `Controllers/` nhận yêu cầu, kiểm tra vai trò rồi gọi service. `Auth/` cấp JWT. `ReplenishmentJob` là job nền tính lại ROP, EOQ hằng tuần. `Program.cs` tự áp migration khi khởi động. |
-| `Vibasic.Tests` | 93 test xUnit cho các quy tắc nghiệp vụ. |
+| `Vibasic.Tests` | 95 test xUnit cho các quy tắc nghiệp vụ. |
 
 **Một số cách làm trong code**
 - Controller không chứa logic. Mọi thay đổi tồn kho đi qua service, và sau khi lưu, service gọi `ReplenishmentService.CheckAsync` để mở hoặc đóng cảnh báo, đề xuất theo tồn ròng mới.
@@ -205,7 +205,7 @@ Các tình huống demo chỉ chạy khi API vừa tạo DB mới, không chạy
 ## Kiểm thử
 
 ```powershell
-cd api; dotnet test Vibasic.Tests      # 93 test quy tắc nghiệp vụ
+cd api; dotnet test Vibasic.Tests      # 95 test quy tắc nghiệp vụ
 cd web; npm run build; npm run lint    # kiểm tra kiểu TypeScript, build, lint
 ```
 

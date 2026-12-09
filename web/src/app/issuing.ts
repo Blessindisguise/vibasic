@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { LotStatus, ReportRow } from './receiving';
+import { useDebounced } from './stock';
 
 export type OrderStatus = 'open' | 'onHold' | 'inProgress' | 'issued' | 'cancelled';
 /**
@@ -54,7 +55,21 @@ export interface IssueView { header: IssueRow; lines: IssueLine[]; reports: Repo
  * lotPicked: a lot label was scanned and the issue takes the whole lot; items of it marked picked by this scan.
  */
 export interface ScanResult { serial: string; lotCode: string; sku: string; alreadyPicked: boolean; picked: number; total: number; replacedSerial?: string; lotPicked: number }
-export interface DefectResult { reportCodes: string[]; replaced: number; returnPicked: string[]; onHold: boolean }
+/** `old` left the issue (defective, or its lot quarantined); `new` is reserved in its place, in lot `lotCode`. */
+export interface Replacement { old: string; new: string; lotCode: string }
+export interface DefectResult { reportCodes: string[]; replaced: number; returnPicked: string[]; onHold: boolean; replacements: Replacement[] }
+
+/**
+ * A code typed by hand in the pick scan field, limited to the issue's lots (server: IssueService.SuggestAsync).
+ * open: on the issue, not picked · picked: on the issue, picked · swap: another item of the same lot on the shelf, a scan takes it
+ * instead of an unpicked one · blocked: cannot be taken (note says why). For a lot, `remaining` is left to pick there and
+ * `wholeLot` says the issue holds all of it still on the shelf.
+ */
+export type PickSuggestState = 'open' | 'picked' | 'swap' | 'blocked';
+export interface PickSuggestion {
+  kind: 'lot' | 'item'; code: string; lotCode: string; sku: string; productName: string; unit: string;
+  state: PickSuggestState; note?: string; remaining: number; wholeLot: boolean;
+}
 /** "Chọn mã": items newly marked picked, and the issue's progress after it. */
 export interface PickResult { added: number; picked: number; total: number }
 
@@ -113,6 +128,16 @@ export function usePick(id: number) {
   return useMutation({
     mutationFn: (serials: string[]) => api<PickResult>(`/issues/${id}/pick`, { method: 'POST', json: { serials } }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['issue', id] }),
+  });
+}
+
+/** Codes typed by hand in the pick scan field (lots, then items of the issue's lots); from 2 characters on. */
+export function useIssueSuggest(id: number, text: string) {
+  const q = useDebounced(text.trim(), 150);
+  return useQuery({
+    // Under ['issue', id]: every scan, pick or unpick refreshes the states shown.
+    queryKey: ['issue', id, 'suggest', q], enabled: q.length >= 2, placeholderData: keepPreviousData,
+    queryFn: () => api<PickSuggestion[]>(`/issues/${id}/suggest${qs({ q })}`),
   });
 }
 
