@@ -10,7 +10,7 @@ Sơ đồ trong `docs/`: sơ đồ lớp (`so-do-lop.puml`, `so-do-lop.mmd`) và
 
 - **API** (ASP.NET Core 8, EF Core 8, SQL Server): `cd api; dotnet run --project Vibasic.Api --launch-profile http`, cổng 5030. Ở môi trường Development, API tự áp migration và tự seed khi DB còn trống.
 - **Web** (React 18, Vite, TypeScript, TanStack Query): `cd web; npm run dev -- --host`, cổng 5173; Vite chuyển `/api` sang cổng 5030.
-- **Test API:** `cd api; dotnet test Vibasic.Tests`. Hiện có 93 test chạy trên InMemory DB, phải qua hết.
+- **Test API:** `cd api; dotnet test Vibasic.Tests`. Hiện có 95 test chạy trên InMemory DB, phải qua hết.
 - **Kiểm tra web:** `cd web; npm run build; npm run lint`. Lint có sẵn khoảng 19 cảnh báo `react-refresh/only-export-components` từ trước; yêu cầu là 0 lỗi.
 - **Máy không có LocalDB:** đặt biến môi trường user `ConnectionStrings__Vibasic` trỏ tới SQL Server khác (ví dụ `Server=.\SQLEXPRESS;Database=Vibasic;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True`). Không sửa `appsettings.json` trong repo vì máy khác vẫn dùng LocalDB.
 - **Nạp lại dữ liệu demo** (xóa hết dữ liệu): dừng API, chạy `cd api; dotnet tool restore; dotnet ef database drop -f -p Vibasic.Infrastructure -s Vibasic.Api`, rồi chạy lại API. Log phải có dòng `[demo seed] Tình huống demo: N bước xong, 0 bước bỏ qua.`
@@ -41,7 +41,13 @@ Chi tiết ở `docs/`. Ít nhất phải nhớ:
 - Lô là `GoodsReceiptDetail` (không có bảng StockLot). Mỗi sản phẩm (`StockItem`) có mã riêng. Với lô của phiếu nhập đã duyệt, `QuantityOnHand` luôn bằng số sản phẩm "Trong kho" cộng "Đã giữ chỗ".
 - Tồn kho chỉ ghi nhận khi phiếu nhập được duyệt. Lô "Tạm cách ly" và "Đã khóa" không xuất được và không tính vào tồn khả dụng.
 - Phiếu xuất không qua bước duyệt. FIFO xếp theo ngày phiếu nhập, rồi `ReceiptDetailId`. Mỗi lúc chỉ một nhân viên giữ một phiếu xuất.
-- **Lấy hàng** có bốn cách, đều chỉ nhận mã của phiếu: quét tem sản phẩm (`ScanAsync`), quét tem lô hoặc bấm "Lấy cả lô" (chỉ khi phiếu giữ hết phần còn trên kệ của lô), và "Chọn mã" (`PickAsync`, chọn trên màn hình, không đổi mã cùng lô). Giao hàng phải lấy đủ, ghi tên người nhận (bắt buộc), SĐT và biển số xe (không bắt buộc).
+- **Lấy hàng** có bốn cách:
+  - Quét tem sản phẩm (`ScanAsync`): nhận cả mã khác cùng lô còn trên kệ, khi đó đổi chỗ giữ với một mã chưa lấy.
+  - Quét tem lô, hoặc bấm "Lấy cả lô": chỉ khi phiếu giữ hết phần còn trên kệ của lô.
+  - "Chọn mã" (`PickAsync`): chỉ nhận mã có trên phiếu.
+  - Gõ tay ở ô quét: gợi ý lấy từ `SuggestAsync`, chỉ gồm các lô của phiếu. Chọn một gợi ý làm đúng việc của lần quét tương ứng.
+
+  Bỏ lấy (`UnpickAsync`) giữ nguyên chỗ giữ cho phiếu. Báo lỗi thay mã theo FIFO ngay, và `DefectResult.Replacements` cho biết mã nào thay mã nào. Giao hàng phải lấy đủ, ghi tên người nhận (bắt buộc), SĐT và biển số xe (không bắt buộc).
 - **Biên bản bất thường:**
   - Khi duyệt, bắt buộc có hướng xử lý (`HandlingMethod` + `HandlingPlan`). Sau đó biên bản đi qua Chờ xử lý → Đang xử lý (một nhân viên giữ) → Đã xử lý.
   - Hoàn thành thì tồn kho cập nhật theo hướng. Trả nhà cung cấp, tiêu hủy, thanh lý: sản phẩm chuyển "Đã loại bỏ", lô khóa về tồn 0. Sửa chữa: sản phẩm về "Trong kho", lô được mở khóa.
@@ -54,4 +60,5 @@ Chi tiết ở `docs/`. Ít nhất phải nhớ:
 - Tên và địa chỉ kho (Long Biên, Hà Nội) nằm ở hai chỗ phải giữ khớp nhau: `DbSeeder.Warehouse` (server) và `web/src/app/warehouse.ts` (tiêu đề màn hình, đầu chứng từ in). Dữ liệu mẫu dùng tên doanh nghiệp hư cấu, địa chỉ ở Hà Nội và Bắc Ninh.
 - `Seed/DemoScenarios.cs` dựng các việc đang dở của hôm nay bằng chính các service, để mọi trạng thái đều có mẫu khi demo. Chỉ `Program.cs` gọi bước này, khi DB vừa được tạo; test không gọi. Bước nào lỗi thì ghi log rồi bỏ qua.
 - Thêm trạng thái hoặc luồng mới thì thêm tình huống tương ứng vào `DemoScenarios`, rồi nạp lại DB để kiểm tra "0 bước bỏ qua".
+- `docs/kich-ban-demo.md` là kịch bản demo 7–8 phút. Kịch bản ghi đúng tên nút trên giao diện và dùng hàng, đơn, lô của dữ liệu mẫu. Đổi tên nút hoặc đổi dữ liệu demo thì sửa kịch bản theo.
 - Tài khoản mẫu, mật khẩu `Vibasic@123`: `quanly` (Quản lý), `nhanvien1`, `nhanvien2` (Nhân viên kho).
