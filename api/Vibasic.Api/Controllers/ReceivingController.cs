@@ -161,9 +161,11 @@ public class PurchaseOrdersController(VibasicDbContext db, PurchaseOrderService 
 {
     public record LineRow(int ProductId, string Sku, string ProductName, string Unit, int Quantity);
     /// <param name="ReceiptId">The receipt made from the order, once there is one.</param>
+    /// <param name="ReportCode">The replenishment report (DX-…) the order was placed from, if any.</param>
     public record OrderRow(int Id, string Code, int SupplierId, string SupplierName, DateTime OrderDate, DateOnly? ExpectedDate,
         PurchaseOrderStatus Status, string? Note, int TotalQuantity, List<LineRow> Lines,
-        int? ReceiptId, string? ReceiptCode, ReceiptStatus? ReceiptStatus, string? CancelReason, DateTime? CancelledAt);
+        int? ReceiptId, string? ReceiptCode, ReceiptStatus? ReceiptStatus, string? CancelReason, DateTime? CancelledAt,
+        int? ReportId, string? ReportCode);
 
     [HttpGet]
     public async Task<List<OrderRow>> List(PurchaseOrderStatus? status, int? supplierId)
@@ -192,7 +194,8 @@ public class PurchaseOrdersController(VibasicDbContext db, PurchaseOrderService 
         o.Details.Sum(d => d.Quantity),
         o.Details.OrderBy(d => d.Product.SKU).Select(d => new LineRow(d.ProductId, d.Product.SKU, d.Product.ProductName, d.Product.Unit, d.Quantity)).ToList(),
         o.Receipt != null ? o.Receipt.ReceiptId : null, o.Receipt != null ? o.Receipt.Code : null,
-        o.Receipt != null ? o.Receipt.Status : null, o.CancelReason, o.CancelledAt));
+        o.Receipt != null ? o.Receipt.Status : null, o.CancelReason, o.CancelledAt,
+        o.ReportId, o.Report != null ? o.Report.Code : null));
 }
 
 /// <summary>UC_12 for reports raised at receiving. Listing and filing from issue/stocktake come with phases 4–5.</summary>

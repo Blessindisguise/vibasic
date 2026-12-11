@@ -257,6 +257,28 @@ public static class DemoScenarios
             await purchases.CancelAsync(po, "Hàng chậm bán, bộ phận mua hàng hủy đơn để giảm tồn.", manager);
         });
 
+        // A report purchasing has acted on in part: one proposal ordered (rounded up, with another product added to the same
+        // order), one not ordered yet. Taken from suppliers without an urgent proposal, which the demo reports itself.
+        await Step("Báo cáo đề xuất đã chuyển mua hàng một phần", async () =>
+        {
+            var pending = await db.ReplenishmentProposals.Include(r => r.Product).Where(r => r.Status == ProposalStatus.Pending).ToListAsync();
+            var urgentSuppliers = pending.Where(r => r.Priority == Priority.Urgent).Select(r => r.Product.SupplierId).ToHashSet();
+            var pick = pending.Where(r => !urgentSuppliers.Contains(r.Product.SupplierId))
+                .GroupBy(r => r.Product.SupplierId).OrderByDescending(g => g.Count()).SelectMany(g => g.OrderBy(r => r.Product.SKU)).Take(2).ToList();
+            if (pick.Count == 0) return;
+            var report = await replenish.CreateReportAsync([.. pick.Select(r => r.ProposalId)], manager,
+                _ => Task.FromResult(("", pick.Select(r => r.Product.SupplierId).Distinct().Count())));
+            Tick();
+            var first = pick[0];
+            var proposed = pick.Select(r => r.ProductId).ToHashSet();
+            var extra = await db.Products.Where(p => p.SupplierId == first.Product.SupplierId && !proposed.Contains(p.ProductId))
+                .OrderBy(p => p.SKU).Select(p => p.SKU).FirstOrDefaultAsync();
+            var lines = new List<PurchaseLineInput> { new(first.Product.SKU, (first.ProposedQuantity + 9) / 10 * 10) };
+            if (extra is not null) lines.Add(new(extra, 20));
+            await purchases.RecordAsync(new PurchaseOrderInput($"MH-{yymm}-{++purchaseSeq:D4}", first.Product.SupplierId, clock.UtcNow, lines,
+                today.AddDays(5), "Đặt theo báo cáo đề xuất, làm tròn theo thùng 10 cái và đặt gộp thêm hàng cùng nhà cung cấp.", report.Code));
+        });
+
         // ================= KIỂM KÊ =================
         // On products the issues below do not touch, so the counts stay as entered.
 

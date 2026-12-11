@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import type { PurchaseOrderStatus } from './purchasing';
+import type { ReceiptStatus } from './receiving';
 
 /** Q3: whether a product's demand can be used for ROP/EOQ. */
 export type DemandState = 'normal' | 'insufficientData' | 'slowMoving';
@@ -59,7 +61,25 @@ export interface ReplenishmentReport {
   generatedAt: string; calculatedAt?: string; demandFrom?: string; demandTo?: string; constants: ReportConstants; groups: ReportGroup[];
 }
 /** A report the manager made (DX-yymm-nnnn); its content is kept as made. */
-export interface ReportListRow { id: number; code: string; createdAt: string; creatorName: string; proposalCount: number; supplierCount: number; totalQuantity: number }
+/** orderedCount / receivedCount: proposals of the report put on a purchase order placed from it, and those whose goods are in stock. */
+export interface ReportListRow {
+  id: number; code: string; createdAt: string; creatorName: string; proposalCount: number; supplierCount: number; totalQuantity: number;
+  orderedCount: number; receivedCount: number;
+}
+
+/** What purchasing did with a report, per product: proposed → ordered (purchase orders citing the report) → received. */
+export type FollowUpState = 'notOrdered' | 'ordered' | 'receiving' | 'received' | 'cancelled';
+export interface FollowUpOrder {
+  id: number; code: string; status: PurchaseOrderStatus; orderDate: string; quantity: number;
+  receiptId?: number; receiptCode?: string; receiptStatus?: ReceiptStatus; arrivedAt?: string; received: number;
+}
+/** proposed: null for a product purchasing added to the order on its own. Days are counted from the report. */
+export interface FollowUpLine {
+  productId: number; sku: string; productName: string; unit: string; supplierId: number; supplierName: string; leadTimeDays: number;
+  proposed?: number; priority?: Priority; ordered: number; received: number; state: FollowUpState;
+  daysToOrder?: number; daysToArrive?: number; orders: FollowUpOrder[];
+}
+export interface ReportFollowUp { header: ReportListRow; lines: FollowUpLine[] }
 export interface SavedReport { header: ReportListRow; content: ReplenishmentReport }
 
 export const useOverview = (enabled = true) =>
@@ -73,6 +93,8 @@ export const useReplenishmentReport = () =>
   useQuery({ queryKey: ['decision', 'report'], queryFn: () => api<ReplenishmentReport>('/replenishment/report') });
 export const useReports = () =>
   useQuery({ queryKey: ['decision', 'reports'], queryFn: () => api<ReportListRow[]>('/replenishment-reports') });
+export const useReportFollowUp = (id: number) =>
+  useQuery({ queryKey: ['decision', 'reports', id, 'follow-up'], enabled: id > 0, queryFn: () => api<ReportFollowUp>(`/replenishment-reports/${id}/follow-up`) });
 export const useSavedReport = (id: number) =>
   useQuery({ queryKey: ['decision', 'reports', id], queryFn: () => api<SavedReport>(`/replenishment-reports/${id}`) });
 export const useProposals = (status?: ProposalStatus) =>

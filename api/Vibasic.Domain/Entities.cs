@@ -112,6 +112,12 @@ public class PurchaseOrder
     public DateOnly? ExpectedDate { get; set; }
     public PurchaseOrderStatus Status { get; set; }
     public string? Note { get; set; }
+    /// <summary>
+    /// The replenishment report (báo cáo đề xuất) purchasing placed this order from; null for orders not based on one
+    /// (regular deliveries, new products). Lets the report show what came of each proposal.
+    /// </summary>
+    public int? ReportId { get; set; }
+    public ReplenishmentReport? Report { get; set; }
     public List<PurchaseOrderDetail> Details { get; set; } = [];
     /// <summary>"Đã hủy": why, when and by whom.</summary>
     public string? CancelReason { get; set; }

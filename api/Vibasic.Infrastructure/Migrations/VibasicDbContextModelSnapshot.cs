@@ -609,6 +609,9 @@ namespace Vibasic.Infrastructure.Migrations
                     b.Property<DateTime>("OrderDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("ReportId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -624,6 +627,8 @@ namespace Vibasic.Infrastructure.Migrations
 
                     b.HasIndex("ExternalCode")
                         .IsUnique();
+
+                    b.HasIndex("ReportId");
 
                     b.HasIndex("SupplierId", "Status");
 
@@ -1348,6 +1353,11 @@ namespace Vibasic.Infrastructure.Migrations
                         .HasForeignKey("CancelledBy")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Vibasic.Domain.ReplenishmentReport", "Report")
+                        .WithMany()
+                        .HasForeignKey("ReportId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Vibasic.Domain.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId")
@@ -1355,6 +1365,8 @@ namespace Vibasic.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Canceller");
+
+                    b.Navigation("Report");
 
                     b.Navigation("Supplier");
                 });

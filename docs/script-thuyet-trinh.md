@@ -306,6 +306,7 @@ Các tình huống này đã có sẵn trong dữ liệu mẫu:
 | Lô cách ly khi nhập trông thế nào? | **Chờ duyệt** → **Phiếu nhập kho**: phiếu Gỗ keo Phú Thịnh (MUO-01 lỗi 6 cái, MUO-03 giao thiếu 5 cái so với đơn mua; xem bảng Đối chiếu đơn mua) |
 | Đơn mua hàng ở đâu, hủy thế nào? | **Phiếu nhập kho** → **Đơn mua hàng**: đủ trạng thái Chờ giao, Đang nhập, Đã nhập, Đã hủy (đơn KHA-04 bị hủy, có lý do). Nút **Hủy đơn** chỉ có ở đơn Chờ giao |
 | Hàng đã đặt mua mà chưa về có tính vào tồn không? | **Đề xuất bổ sung**: cột **Đang về** (MUO-01, THT-01, MUO-02, KHA-02, DUA-01). Chỉ để tham khảo, tồn ròng theo Q8 không cộng phần này |
+| Báo cáo đề xuất ảnh hưởng thế nào đến mua hàng? | **Đề xuất bổ sung** → **Báo cáo đề xuất**: cột **Thực hiện (mua hàng)**. Bấm báo cáo mới nhất có 2 đề xuất: một đã đặt (đặt nhiều hơn đề xuất vì làm tròn theo thùng, đặt gộp thêm một mặt hàng cùng nhà cung cấp), một chưa đặt. Bấm một báo cáo cũ: đã nhận đủ, hàng về sau khoảng L ngày. Đơn mua được nối với báo cáo nhờ bộ phận mua hàng ghi mã DX-… khi gửi đơn |
 | Biên bản đang được xử lý? | **Biên bản bất thường**: biên bản vá gỗ MUO-02, hướng Sửa chữa, đang xử lý |
 | Nghi lỗi cả lô? | **Biên bản bất thường**: biên bản khay KHA-01 "nghi cả lô bị mọt", lô đang tạm cách ly |
 | Lấy cả lô một lần? | **Phiếu xuất kho**: phiếu Ống cắm đũa KHA-02 của Đại lý Thanh Tâm Gia Lâm. Mở bằng tài khoản nhân viên để thấy nút **Lấy cả lô** |

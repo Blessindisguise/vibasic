@@ -52,9 +52,25 @@ public class DecisionController(VibasicDbContext db, ReplenishmentService replen
     public record Constants(int WindowDays, decimal Z, int WatchDays, int CapDays, int SlowMovingDays);
     /// <param name="DemandFrom">Demand window of the last calculation (Q1–Q2), [DemandFrom, DemandTo).</param>
     public record Report(DateTime GeneratedAt, DateTime? CalculatedAt, DateTime? DemandFrom, DateTime? DemandTo, Constants Constants, List<ReportGroup> Groups);
-    public record ReportListRow(int Id, string Code, DateTime CreatedAt, string CreatorName, int ProposalCount, int SupplierCount, int TotalQuantity);
+    /// <param name="OrderedCount">Proposals of the report whose product is on a purchase order placed from it (not cancelled).</param>
+    /// <param name="ReceivedCount">Of those, the ones whose goods are in stock (the order's receipt approved).</param>
+    public record ReportListRow(int Id, string Code, DateTime CreatedAt, string CreatorName, int ProposalCount, int SupplierCount, int TotalQuantity,
+        int OrderedCount = 0, int ReceivedCount = 0);
     /// <param name="Content">The report as it was made.</param>
     public record SavedReport(ReportListRow Header, Report Content);
+
+    /// <summary>What purchasing did with a report: per product, proposed → ordered → received.</summary>
+    public enum FollowUpState { NotOrdered, Ordered, Receiving, Received, Cancelled }
+    /// <param name="Received">Taken into stock from this order (its receipt approved), passed and failed goods alike.</param>
+    public record FollowUpOrder(int Id, string Code, PurchaseOrderStatus Status, DateTime OrderDate, int Quantity,
+        int? ReceiptId, string? ReceiptCode, ReceiptStatus? ReceiptStatus, DateTime? ArrivedAt, int Received);
+    /// <param name="Proposed">The report's quantity; null for a product purchasing added to the order on its own (đặt gộp).</param>
+    /// <param name="DaysToOrder">From the report to the first order for the product.</param>
+    /// <param name="DaysToArrive">From the report to the goods arriving (the receipt made), against <paramref name="LeadTimeDays"/>.</param>
+    public record FollowUpLine(int ProductId, string Sku, string ProductName, string Unit, int SupplierId, string SupplierName, int LeadTimeDays,
+        int? Proposed, Priority? Priority, int Ordered, int Received, FollowUpState State, decimal? DaysToOrder, decimal? DaysToArrive,
+        List<FollowUpOrder> Orders);
+    public record ReportFollowUp(ReportListRow Header, List<FollowUpLine> Lines);
 
     /// <summary>Every product with its current ROP/EOQ and where it stands.</summary>
     [HttpGet("overview")]
@@ -151,8 +167,65 @@ public class DecisionController(VibasicDbContext db, ReplenishmentService replen
         return new SavedReport(header, content);
     }
 
-    private static Task<List<ReportListRow>> ReportRows(IQueryable<ReplenishmentReport> q) =>
-        q.Select(r => new ReportListRow(r.ReportId, r.Code, r.CreatedAt, r.Creator.FullName, r.ProposalCount, r.SupplierCount, r.TotalQuantity)).ToListAsync();
+    /// <summary>
+    /// Báo cáo đề xuất → mua hàng: each proposed product against the purchase orders placed from the report (PurchaseOrder.ReportId,
+    /// matched by product) and what arrived. Products purchasing added to those orders show too, without a proposed quantity.
+    /// </summary>
+    [HttpGet("~/api/replenishment-reports/{id:int}/follow-up")]
+    public async Task<ActionResult<ReportFollowUp>> FollowUp(int id)
+    {
+        var header = (await ReportRows(db.ReplenishmentReports.Where(r => r.ReportId == id))).SingleOrDefault();
+        if (header is null) return NotFound();
+        var proposals = await db.ReplenishmentProposals.Where(p => p.ReportId == id)
+            .Select(p => new { p.ProductId, p.ProposedQuantity, p.Priority }).ToListAsync();
+        var orders = await db.PurchaseOrders.Where(o => o.ReportId == id)
+            .Select(o => new
+            {
+                o.PurchaseOrderId, o.ExternalCode, o.Status, o.OrderDate,
+                Lines = o.Details.Select(d => new { d.ProductId, d.Quantity }).ToList(),
+                Receipt = o.Receipt == null ? null : new
+                {
+                    o.Receipt.ReceiptId, o.Receipt.Code, o.Receipt.Status, o.Receipt.ReceiptDate,
+                    Lots = o.Receipt.Details.Select(l => new { l.ProductId, l.Quantity }).ToList(),
+                },
+            })
+            .ToListAsync();
+        var productIds = proposals.Select(p => p.ProductId).Concat(orders.SelectMany(o => o.Lines.Select(l => l.ProductId))).Distinct().ToList();
+        var products = await db.Products.Where(p => productIds.Contains(p.ProductId))
+            .Select(p => new { p.ProductId, p.SKU, p.ProductName, p.Unit, p.SupplierId, p.Supplier.SupplierName, Lead = p.Policy != null ? p.Policy.LeadTimeDays : 0 })
+            .ToDictionaryAsync(p => p.ProductId);
+        decimal Days(DateTime at) => Math.Round((decimal)(at - header.CreatedAt).TotalDays, 1);
+
+        var lines = productIds.Select(pid =>
+        {
+            var p = products[pid];
+            var proposal = proposals.FirstOrDefault(x => x.ProductId == pid);
+            var mine = orders.Where(o => o.Lines.Any(l => l.ProductId == pid)).OrderBy(o => o.OrderDate).Select(o => new FollowUpOrder(
+                o.PurchaseOrderId, o.ExternalCode, o.Status, o.OrderDate, o.Lines.Where(l => l.ProductId == pid).Sum(l => l.Quantity),
+                o.Receipt?.ReceiptId, o.Receipt?.Code, o.Receipt?.Status, o.Receipt?.ReceiptDate,
+                o.Receipt is { Status: ReceiptStatus.Approved } r ? r.Lots.Where(l => l.ProductId == pid).Sum(l => l.Quantity) : 0)).ToList();
+            var live = mine.Where(o => o.Status != PurchaseOrderStatus.Cancelled).ToList();
+            var state = mine.Count == 0 ? FollowUpState.NotOrdered
+                : live.Count == 0 ? FollowUpState.Cancelled
+                : live.All(o => o.Status == PurchaseOrderStatus.Received) ? FollowUpState.Received
+                : live.Any(o => o.Status == PurchaseOrderStatus.Receiving) ? FollowUpState.Receiving
+                : FollowUpState.Ordered;
+            var arrived = live.Where(o => o.ArrivedAt != null).Select(o => o.ArrivedAt!.Value).DefaultIfEmpty().Min();
+            return new FollowUpLine(pid, p.SKU, p.ProductName, p.Unit, p.SupplierId, p.SupplierName, p.Lead,
+                proposal?.ProposedQuantity, proposal?.Priority, live.Sum(o => o.Quantity), live.Sum(o => o.Received), state,
+                live.Count > 0 ? Days(live.Min(o => o.OrderDate)) : null, arrived == default ? null : Days(arrived), mine);
+        })
+            .OrderBy(l => l.SupplierName).ThenBy(l => l.Proposed is null).ThenBy(l => l.Priority).ThenBy(l => l.Sku)
+            .ToList();
+        return new ReportFollowUp(header, lines);
+    }
+
+    private Task<List<ReportListRow>> ReportRows(IQueryable<ReplenishmentReport> q) =>
+        q.Select(r => new ReportListRow(r.ReportId, r.Code, r.CreatedAt, r.Creator.FullName, r.ProposalCount, r.SupplierCount, r.TotalQuantity,
+            r.Proposals.Count(p => db.PurchaseOrderDetails.Any(d => d.ProductId == p.ProductId && d.PurchaseOrder.ReportId == r.ReportId
+                && d.PurchaseOrder.Status != PurchaseOrderStatus.Cancelled)),
+            r.Proposals.Count(p => db.PurchaseOrderDetails.Any(d => d.ProductId == p.ProductId && d.PurchaseOrder.ReportId == r.ReportId
+                && d.PurchaseOrder.Status == PurchaseOrderStatus.Received)))).ToListAsync();
 
     // ---------------- UC_17 ----------------
 

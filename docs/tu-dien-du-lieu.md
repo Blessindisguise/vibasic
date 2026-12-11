@@ -78,6 +78,7 @@ App không có thông báo trong app: mỗi việc cần làm hiện ở màn h�
 | ExpectedDate | date | Có | | Ngày giao dự kiến |
 | Status | nvarchar(20) | Không | | Chờ giao / Đang nhập / Đã nhập / Đã hủy |
 | Note | nvarchar(500) | Có | | Ghi chú của bộ phận mua hàng |
+| ReportId | int | Có | FK → ReplenishmentReport | Báo cáo đề xuất mà bộ phận mua hàng đặt theo (gửi kèm mã DX-…). NULL khi đơn không xuất phát từ báo cáo (đặt định kỳ, hàng mới) |
 | CancelReason | nvarchar(255) | Có | | Lý do hủy |
 | CancelledAt | datetime2 | Có | | Thời điểm hủy |
 | CancelledBy | int | Có | FK → User | Quản lý ghi nhận việc hủy |
@@ -363,7 +364,7 @@ Ghi chú:
 - Trạng thái "Đã đóng": hệ thống tự đóng khi tồn ròng trở lại trên ROP, hoặc mặt hàng không còn ROP.
 
 ### ReplenishmentReport ★ — Báo cáo đề xuất bổ sung hàng
-Quản lý lập báo cáo từ các đề xuất đã chọn để gửi bên mua hàng. Hệ thống dừng ở đây; việc mua gì, bao nhiêu, khi nào do bên khác quyết định.
+Quản lý lập báo cáo từ các đề xuất đã chọn để gửi bên mua hàng. Việc mua gì, bao nhiêu, khi nào do bộ phận mua hàng quyết định. Đơn mua họ gửi lại có thể ghi mã báo cáo (`PurchaseOrder.ReportId`), nhờ đó màn **Thực hiện** của báo cáo cho thấy từng đề xuất đã đặt bao nhiêu, đã nhận bao nhiêu và sau bao nhiêu ngày.
 
 | Thuộc tính | Kiểu dữ liệu | Null | Khóa | Ý nghĩa |
 |---|---|---|---|---|

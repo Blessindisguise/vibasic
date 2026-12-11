@@ -23,6 +23,8 @@ export interface PurchaseOrderRow {
   /** The receipt made from the order, once there is one. */
   receiptId?: number; receiptCode?: string; receiptStatus?: ReceiptStatus;
   cancelReason?: string; cancelledAt?: string;
+  /** The replenishment report (DX-…) purchasing placed the order from, if any. */
+  reportId?: number; reportCode?: string;
 }
 
 /** Search an order by its code, supplier, products and its receipt — not by its free-text note. */

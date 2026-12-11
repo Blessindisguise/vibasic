@@ -114,6 +114,7 @@ public class VibasicDbContext(DbContextOptions<VibasicDbContext> options) : DbCo
             e.Property(x => x.CancelReason).HasMaxLength(255);
             e.HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId);
             e.HasOne(x => x.Canceller).WithMany().HasForeignKey(x => x.CancelledBy);
+            e.HasOne(x => x.Report).WithMany().HasForeignKey(x => x.ReportId);
             e.HasIndex(x => new { x.SupplierId, x.Status });
             // Two staff starting a receipt from the same order: only the first status change is saved.
             e.Property(x => x.Status).IsConcurrencyToken();

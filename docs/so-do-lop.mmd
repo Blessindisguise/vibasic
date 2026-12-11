@@ -53,6 +53,7 @@ classDiagram
     string? CancelReason
     DateTime? CancelledAt
     int? CancelledBy FK
+    int? ReportId FK
   }
   class PurchaseOrderDetail {
     int PurchaseOrderDetailId PK
@@ -268,6 +269,7 @@ classDiagram
   Supplier "1" -- "0..*" PurchaseOrder : SupplierId
   User "0..1" -- "0..*" PurchaseOrder : CancelledBy
   PurchaseOrder "1" *-- "1..*" PurchaseOrderDetail : PurchaseOrderId
+  ReplenishmentReport "0..1" -- "0..*" PurchaseOrder : ReportId
   Product "1" -- "0..*" PurchaseOrderDetail : ProductId
   Product "1" -- "0..*" GoodsReceiptDetail : ProductId
   Product "1" -- "0..1" InventoryPolicy : ProductId

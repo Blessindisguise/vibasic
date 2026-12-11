@@ -408,6 +408,9 @@ Gom mọi chứng từ chờ duyệt theo ba loại: phiếu nhập, phiếu ki�
   - Báo cáo gồm các đề xuất đã tick, nhóm theo nhà cung cấp, kèm dòng Theo dõi của các nhà cung cấp đó.
   - Gửi báo cáo cho bộ phận mua hàng. Báo cáo là gợi ý, **không thay thế** đơn đặt hàng gửi nhà cung cấp.
 - **Báo cáo đề xuất** (nút cạnh các tab): danh sách báo cáo đã lập (mã, ngày lập, người lập, số đề xuất). Bấm **In lại** để in đúng nội dung lúc lập.
+  - Cột **Thực hiện (mua hàng)**: bao nhiêu đề xuất của báo cáo đã được đặt mua, bao nhiêu đã nhận hàng.
+  - Bấm vào một báo cáo để mở **Thực hiện báo cáo**: từng mặt hàng có số đề xuất, số đã đặt (lệch bao nhiêu so với đề xuất), các đơn mua và phiếu nhập liên quan, số đã nhận, hàng về sau bao nhiêu ngày so với thời gian giao hàng L, và trạng thái: Chưa đặt / Đã đặt, chờ giao / Đang nhập / Đã nhận / Đơn đã hủy. Hàng bộ phận mua hàng đặt gộp thêm (không có trong đề xuất) hiện kèm ghi chú "đặt gộp".
+  - Một đơn mua được tính cho báo cáo khi bộ phận mua hàng ghi mã báo cáo (`reportCode`) lúc gửi đơn. Hàng về trễ hơn L nhiều lần là dấu hiệu nên xem lại L của mặt hàng ở màn Hàng hóa.
   - Tab **Đã lập báo cáo** thì liệt kê từng đề xuất (mỗi mặt hàng một dòng) đã nằm trong một báo cáo nào đó, kèm mã báo cáo.
 - Các tab còn lại xem đề xuất đã xử lý cùng căn cứ lúc lập và căn cứ hiện tại. Đề xuất đã lập báo cáo có mã báo cáo; bấm mã để mở bản in.
 

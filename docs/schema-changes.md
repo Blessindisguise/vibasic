@@ -15,6 +15,7 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
 - **Trạng thái đơn mua** đi theo phiếu nhập: Chờ giao → (lập phiếu) Đang nhập → (duyệt phiếu) Đã nhập; hủy duyệt phiếu thì về Đang nhập. Đã hủy: bộ phận mua hàng hủy trước khi giao, chỉ với đơn Chờ giao.
 - **Tồn ròng (Q8) không đổi.** Số lượng của đơn Chờ giao và Đang nhập chỉ hiển thị là "Đang về" ở màn Đề xuất bổ sung và chi tiết cảnh báo, để Quản lý tham khảo. Q10 (không đề xuất lại trong L + 3 ngày sau khi lập báo cáo) giữ nguyên.
 - Đơn mua vào qua `POST /api/purchase-orders`; tạm dùng quyền Quản lý thay cho khóa tích hợp, như đơn bán.
+- **Nối đơn mua với báo cáo đề xuất** (migration `PurchaseOrderReport`): cột `PurchaseOrder.ReportId` (NULL được, vì không phải đơn nào cũng từ báo cáo: đặt định kỳ, hàng mới). Hệ thống mua hàng gửi kèm mã báo cáo `DX-…` (`reportCode`); hệ thống kiểm tra báo cáo tồn tại, lập trước ngày đặt và có đề xuất của nhà cung cấp trên đơn. Mỗi báo cáo có màn **Thực hiện**: từng đề xuất đã đặt bao nhiêu (so với số đề xuất), đã nhận bao nhiêu, sau bao nhiêu ngày (so với L), hàng nào được đặt gộp thêm, đề xuất nào chưa đặt (`GET /api/replenishment-reports/{id}/follow-up`). Đối chiếu theo mặt hàng giữa đề xuất của báo cáo và dòng của các đơn mua ghi mã báo cáo đó.
 
 ## Bỏ duyệt phiếu xuất và bỏ thông báo (migration `IssueNoApprovalNoNotifications`, 12/11/2026)
 
@@ -73,7 +74,7 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
 |---|---|---|
 | `StocktakeItem` | StocktakeItemId, DetailId FK(StocktakeDetail, xoá theo), ItemId FK(StockItem), UNIQUE(DetailId, ItemId) | Các mã đã quét khi đếm lô bằng tem, để biết chính xác sản phẩm nào thiếu |
 | `ReplenishmentReport` | ReportId, Code (DX-yymm-nnnn, UNIQUE), CreatedAt, CreatedBy FK(User), ProposalCount, SupplierCount, TotalQuantity, Snapshot nvarchar(max) | UC_18: báo cáo đề xuất bổ sung Quản lý lập từ các đề xuất đã chọn. `Snapshot` lưu nội dung báo cáo (JSON) để in lại đúng như lúc lập |
-| `PurchaseOrder` | PurchaseOrderId, ExternalCode (UNIQUE), SupplierId FK(Supplier), OrderDate, ExpectedDate date NULL, Status, Note, CancelReason, CancelledAt, CancelledBy FK(User) | Đơn mua hàng từ hệ thống mua hàng, đầu vào của nhập kho (migration `PurchaseOrders`) |
+| `PurchaseOrder` | PurchaseOrderId, ExternalCode (UNIQUE), SupplierId FK(Supplier), OrderDate, ExpectedDate date NULL, Status, Note, CancelReason, CancelledAt, CancelledBy FK(User), ReportId FK(ReplenishmentReport) NULL | Đơn mua hàng từ hệ thống mua hàng, đầu vào của nhập kho (migration `PurchaseOrders`). `ReportId`: báo cáo đề xuất mà đơn được đặt theo, nếu có (migration `PurchaseOrderReport`) |
 | `PurchaseOrderDetail` | PurchaseOrderDetailId, PurchaseOrderId FK(PurchaseOrder, xoá theo), ProductId FK(Product), Quantity, UNIQUE(PurchaseOrderId, ProductId) | Mặt hàng và số lượng đặt mua; mặt hàng phải do nhà cung cấp của đơn cung cấp |
 | `AbnormalReportItem` | ReportItemId, ReportId FK(AbnormalReport, xoá theo), ItemId FK(StockItem), UNIQUE(ReportId, ItemId) | Các sản phẩm lỗi ghi trên biên bản. Biên bản lập khi nhập kho ghi mọi sản phẩm của lô không đạt |
 
@@ -276,4 +277,4 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
 - **UC_04, UC_18:**
   - Phiếu nhập có thêm số chứng từ giao hàng (bảng 3.26 thêm `DeliveryNoteNo`).
   - UC_04: tiền điều kiện "có đơn mua hàng từ hệ thống mua hàng"; bước đầu là **chọn đơn mua chờ giao** thay cho chọn nhà cung cấp và mặt hàng. Thêm bước đối chiếu số thực nhận với số đặt mua (luồng thay thế: giao thiếu, giao dư, chưa giao một mặt hàng). Thêm bảng PurchaseOrder, PurchaseOrderDetail và cột GoodsReceipt.PurchaseOrderId vào sơ đồ lớp.
-  - UC_18: "duyệt đề xuất" thành "lập báo cáo đề xuất" (bảng mới `ReplenishmentReport`, bảng 3.39 thêm `ReportId` và đổi giá trị trạng thái). Phiếu nhập không nối với đề xuất; đơn mua hàng cũng không nối với báo cáo đề xuất.
+  - UC_18: "duyệt đề xuất" thành "lập báo cáo đề xuất" (bảng mới `ReplenishmentReport`, bảng 3.39 thêm `ReportId` và đổi giá trị trạng thái). Phiếu nhập không nối trực tiếp với đề xuất; đơn mua hàng ghi mã báo cáo đề xuất mà nó được đặt theo (nếu có), nên báo cáo theo dõi được đề xuất nào đã đặt, đã nhận. Bảng PurchaseOrder có cột `ReportId`.

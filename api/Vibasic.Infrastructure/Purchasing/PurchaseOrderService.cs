@@ -7,8 +7,9 @@ namespace Vibasic.Infrastructure.Purchasing;
 
 public record PurchaseLineInput(string? Sku, int? Quantity);
 /// <summary>A purchase order pushed by the purchasing system (đơn mua hàng): what was ordered from one supplier.</summary>
+/// <param name="ReportCode">The replenishment report (DX-…) the order was placed from, if any.</param>
 public record PurchaseOrderInput(string? ExternalCode, int? SupplierId, DateTime? OrderDate, List<PurchaseLineInput>? Lines,
-    DateOnly? ExpectedDate = null, string? Note = null);
+    DateOnly? ExpectedDate = null, string? Note = null, string? ReportCode = null);
 
 /// <summary>
 /// Đơn mua hàng, the input of goods receiving (like sales orders for issuing). Chờ giao → (receipt made) Đang nhập → (receipt
@@ -33,6 +34,17 @@ public class PurchaseOrderService(VibasicDbContext db, IClock clock)
             .Check(note is null || note.Length <= 500, "note", "Ghi chú tối đa 500 ký tự.")
             .Check(lines.Count > 0, "lines", "Đơn mua cần ít nhất một mặt hàng.");
         if (code is not null && await db.PurchaseOrders.AnyAsync(o => o.ExternalCode == code)) v.Check(false, "externalCode", $"Đơn mua {code} đã được ghi nhận.");
+
+        // From a replenishment report: it must exist, come before the order and propose something of this supplier.
+        var reportCode = CatalogService.Clean(input.ReportCode)?.ToUpperInvariant();
+        var report = reportCode is null ? null : await db.ReplenishmentReports.SingleOrDefaultAsync(r => r.Code == reportCode);
+        v.Check(reportCode is null || report is not null, "reportCode", $"Không có báo cáo đề xuất {reportCode}.");
+        if (report is not null)
+        {
+            v.Check(orderDate >= report.CreatedAt, "reportCode", $"Đơn mua đặt trước khi lập báo cáo {report.Code}.");
+            if (supplier is not null && !await db.ReplenishmentProposals.AnyAsync(p => p.ReportId == report.ReportId && p.Product.SupplierId == supplier.SupplierId))
+                v.Check(false, "reportCode", $"Báo cáo {report.Code} không có đề xuất nào của {supplier.SupplierName}.");
+        }
         for (var i = 0; i < lines.Count; i++)
         {
             var sku = CatalogService.Clean(lines[i].Sku)?.ToUpperInvariant();
@@ -48,7 +60,7 @@ public class PurchaseOrderService(VibasicDbContext db, IClock clock)
         var order = new PurchaseOrder
         {
             ExternalCode = code!, SupplierId = supplier!.SupplierId, OrderDate = orderDate, ExpectedDate = input.ExpectedDate,
-            Status = PurchaseOrderStatus.Open, Note = note,
+            Status = PurchaseOrderStatus.Open, Note = note, ReportId = report?.ReportId,
         };
         foreach (var l in lines)
             order.Details.Add(new PurchaseOrderDetail { Product = products[CatalogService.Clean(l.Sku)!.ToUpperInvariant()], Quantity = l.Quantity!.Value });
