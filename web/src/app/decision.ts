@@ -14,6 +14,8 @@ export interface Basis {
   avgDailyDemand?: number; sigma?: number; leadTimeDays: number; safetyStock?: number;
   orderingCost: number; holdingCost: number; rop?: number; eoq?: number; calculatedAt?: string; daysLeft?: number;
   demandState: DemandState; priority?: Priority;
+  /** Ordered from the supplier, not in stock yet (purchase orders "Chờ giao" / "Đang nhập"). For reference: net stock (Q8) does not count it. */
+  incoming?: number;
 }
 export type StockState = 'insufficient' | 'slowMoving' | 'alert' | 'watch' | 'ok';
 /** Q12. Proposals are urgent or order; watch lines appear only on the report. */

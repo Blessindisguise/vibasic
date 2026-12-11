@@ -48,7 +48,8 @@ public class AbnormalHandlingTests
         public async Task<AbnormalReport> FailedLotReport(string sku, int received, int failed)
         {
             var p = Product(sku);
-            var r = await Receipts.CreateAsync(new ReceiptInput(p.SupplierId, null, [new(p.ProductId, received, failed, null, null, "Mốc mặt dưới")]), Staff);
+            var order = await TestStock.PurchaseAsync(Db, new SystemClock(), (p, received));
+            var r = await Receipts.CreateAsync(new ReceiptInput(order, null, [new(p.ProductId, received, failed, null, "Mốc mặt dưới")]), Staff);
             await Receipts.SubmitAsync(r.ReceiptId, Staff);
             await Receipts.ApproveAsync(r.ReceiptId, Manager);
             return await Db.AbnormalReports.Include(a => a.ReceiptDetail).ThenInclude(d => d.Items).SingleAsync(a => a.ReceiptDetail.ReceiptId == r.ReceiptId);

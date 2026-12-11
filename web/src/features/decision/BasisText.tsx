@@ -56,6 +56,9 @@ export function QuantityFormula({ p }: { p: ProposalRow }) {
 export function BasisBlock({ b }: { b: Basis }) {
   const rows: [string, React.ReactNode][] = [
     ['Tồn ròng', <NetFormula key="n" available={b.available} ordered={b.ordered} net={b.net} unit={b.unit} />],
+    ['Đang về', b.incoming
+      ? <span key="i">{fmt(b.incoming)} {b.unit} <span className="vb-muted">theo đơn mua chưa nhập kho, không tính vào tồn ròng</span></span>
+      : <span key="i" className="vb-muted">Không có đơn mua chờ giao</span>],
     ['Nhu cầu (từ đơn hàng)', b.avgDailyDemand == null ? <NoRop key="d" b={b} />
       : `d ${fmt(b.avgDailyDemand, 2)} ${b.unit}/ngày · σ ${fmt(b.sigma, 2)}`],
     ['Tồn kho an toàn', <SsFormula key="s" b={b} />],

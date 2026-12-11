@@ -87,7 +87,49 @@ public class GoodsReceipt
     public string? Note { get; set; }                      // + ext
     /// <summary>Số chứng từ giao hàng của nhà cung cấp. // + ext</summary>
     public string? DeliveryNoteNo { get; set; }
+    /// <summary>
+    /// The purchase order this receipt was made from (one order, one receipt). Required for every new receipt; null only on
+    /// receipts made before purchase orders existed. // + ext
+    /// </summary>
+    public int? PurchaseOrderId { get; set; }
+    public PurchaseOrder? PurchaseOrder { get; set; }
     public List<GoodsReceiptDetail> Details { get; set; } = [];
+}
+
+/// <summary>
+/// Đơn mua hàng received from the purchasing system: what was ordered from one supplier. Staff check the delivery against it
+/// and make exactly one goods receipt from it. // + ext (bảng mới)
+/// </summary>
+public class PurchaseOrder
+{
+    public int PurchaseOrderId { get; set; }
+    /// <summary>The purchasing system's order number (MH-yymm-nnnn in the demo data).</summary>
+    public string ExternalCode { get; set; } = "";
+    public int SupplierId { get; set; }
+    public Supplier Supplier { get; set; } = null!;
+    public DateTime OrderDate { get; set; }
+    /// <summary>Ngày giao dự kiến (Vietnamese calendar day).</summary>
+    public DateOnly? ExpectedDate { get; set; }
+    public PurchaseOrderStatus Status { get; set; }
+    public string? Note { get; set; }
+    public List<PurchaseOrderDetail> Details { get; set; } = [];
+    /// <summary>"Đã hủy": why, when and by whom.</summary>
+    public string? CancelReason { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    public int? CancelledBy { get; set; }
+    public User? Canceller { get; set; }
+    public GoodsReceipt? Receipt { get; set; }
+}
+
+/// <summary>One product of a purchase order and the quantity ordered. // + ext (bảng mới)</summary>
+public class PurchaseOrderDetail
+{
+    public int PurchaseOrderDetailId { get; set; }
+    public int PurchaseOrderId { get; set; }
+    public PurchaseOrder PurchaseOrder { get; set; } = null!;
+    public int ProductId { get; set; }
+    public Product Product { get; set; } = null!;
+    public int Quantity { get; set; }
 }
 
 /// <summary>
@@ -108,7 +150,10 @@ public class GoodsReceiptDetail
     /// <summary>0 until the receipt is approved, then reduced by issues and stocktake adjustments.</summary>
     public int QuantityOnHand { get; set; }
     public LotStatus Status { get; set; }
-    /// <summary>Quantity on the supplier's delivery note, when it differs. // + ext</summary>
+    /// <summary>
+    /// Quantity ordered on the purchase order for this product, kept only when it differs from what was received (the
+    /// difference is explained in <see cref="Note"/>). Before purchase orders: the quantity on the supplier's delivery note. // + ext
+    /// </summary>
     public int? DocumentQuantity { get; set; }
     public string? Note { get; set; }                      // + ext
     public List<StockItem> Items { get; set; } = [];

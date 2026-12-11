@@ -2,7 +2,7 @@
 
 Ứng dụng web quản lý tồn kho và hỗ trợ ra quyết định bổ sung hàng cho công ty đồ gỗ gia dụng. Có hai vai trò: **Quản lý** (desktop, `/ql/...`) và **Nhân viên kho** (tablet/điện thoại, `/kho/...`). Trang in ở `/in/...`.
 
-Đọc thêm: [README.md](README.md) (cấu trúc, cách chạy), [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md) (quy tắc, trạng thái), [docs/tu-dien-du-lieu.md](docs/tu-dien-du-lieu.md) (22 bảng, từng cột), [docs/schema-changes.md](docs/schema-changes.md) (khác biệt so với CSDL trong báo cáo Chương 3).
+Đọc thêm: [README.md](README.md) (cấu trúc, cách chạy), [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md) (quy tắc, trạng thái), [docs/tu-dien-du-lieu.md](docs/tu-dien-du-lieu.md) (24 bảng, từng cột), [docs/schema-changes.md](docs/schema-changes.md) (khác biệt so với CSDL trong báo cáo Chương 3).
 
 Sơ đồ trong `docs/`: sơ đồ lớp (`so-do-lop.puml`, `so-do-lop.mmd`) và sơ đồ hoạt động PlantUML (`so-do-hoat-dong-*.puml`: nhập kho, xuất kho, kiểm kê, xử lý biên bản bất thường, hủy đơn hàng). Thêm hoặc đổi cột thì sửa cả hai file sơ đồ lớp. Đổi luồng nghiệp vụ thì sửa sơ đồ hoạt động tương ứng.
 
@@ -10,7 +10,7 @@ Sơ đồ trong `docs/`: sơ đồ lớp (`so-do-lop.puml`, `so-do-lop.mmd`) và
 
 - **API** (ASP.NET Core 8, EF Core 8, SQL Server): `cd api; dotnet run --project Vibasic.Api --launch-profile http`, cổng 5030. Ở môi trường Development, API tự áp migration và tự seed khi DB còn trống.
 - **Web** (React 18, Vite, TypeScript, TanStack Query): `cd web; npm run dev -- --host`, cổng 5173; Vite chuyển `/api` sang cổng 5030.
-- **Test API:** `cd api; dotnet test Vibasic.Tests`. Hiện có 95 test chạy trên InMemory DB, phải qua hết.
+- **Test API:** `cd api; dotnet test Vibasic.Tests`. Hiện có 99 test chạy trên InMemory DB, phải qua hết.
 - **Kiểm tra web:** `cd web; npm run build; npm run lint`. Lint có sẵn khoảng 19 cảnh báo `react-refresh/only-export-components` từ trước; yêu cầu là 0 lỗi.
 - **Máy không có LocalDB:** đặt biến môi trường user `ConnectionStrings__Vibasic` trỏ tới SQL Server khác (ví dụ `Server=.\SQLEXPRESS;Database=Vibasic;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True`). Không sửa `appsettings.json` trong repo vì máy khác vẫn dùng LocalDB.
 - **Nạp lại dữ liệu demo** (xóa hết dữ liệu): dừng API, chạy `cd api; dotnet tool restore; dotnet ef database drop -f -p Vibasic.Infrastructure -s Vibasic.Api`, rồi chạy lại API. Log phải có dòng `[demo seed] Tình huống demo: N bước xong, 0 bước bỏ qua.`
@@ -27,7 +27,7 @@ Sơ đồ trong `docs/`: sơ đồ lớp (`so-do-lop.puml`, `so-do-lop.mmd`) và
 
 - Comment trong code viết **tiếng Anh**. Chữ trên giao diện, câu báo lỗi và tài liệu viết **tiếng Việt**.
 - Enum trạng thái lưu trong DB bằng nhãn tiếng Việt `[Label("…")]` (`Vibasic.Domain/Enums.cs`, `LabelConverter`), cột nvarchar(20): **nhãn tối đa 20 ký tự**. Phía web nhận giá trị enum dạng camelCase (`returnToSupplier`).
-- Cột hoặc bảng không có trong báo cáo Chương 3 thì đánh dấu `// + ext` trong `Entities.cs`, và cập nhật `docs/schema-changes.md` cùng `docs/tu-dien-du-lieu.md` (đánh dấu ★). CSDL đang chốt **22 bảng**: ưu tiên thêm cột, tránh thêm bảng.
+- Cột hoặc bảng không có trong báo cáo Chương 3 thì đánh dấu `// + ext` trong `Entities.cs`, và cập nhật `docs/schema-changes.md` cùng `docs/tu-dien-du-lieu.md` (đánh dấu ★). CSDL đang chốt **24 bảng**: ưu tiên thêm cột, tránh thêm bảng.
 - Mọi thay đổi tồn kho đi qua service trong `Vibasic.Infrastructure` (`Receiving`, `Issuing`, `Stocktaking`, `Abnormal`, `Decision`). Sau khi lưu, service gọi `ReplenishmentService.CheckAsync` / `CheckLotsAsync` để mở hoặc đóng cảnh báo và đề xuất. Controller chỉ kiểm tra vai trò rồi gọi service.
 - Thời gian lấy từ `IClock` (test dùng đồng hồ cố định). DB lưu UTC; ngày nghiệp vụ và mã chứng từ theo giờ Việt Nam (`VnTime`).
 - Lỗi nghiệp vụ: `RuleException` (HTTP 409, câu báo nói rõ chuyện gì xảy ra và cần làm gì). Lỗi nhập liệu: `Validator` → `ValidationException` (HTTP 400, lỗi theo từng trường, tên trường camelCase).
@@ -40,6 +40,13 @@ Chi tiết ở `docs/`. Ít nhất phải nhớ:
 
 - Lô là `GoodsReceiptDetail` (không có bảng StockLot). Mỗi sản phẩm (`StockItem`) có mã riêng. Với lô của phiếu nhập đã duyệt, `QuantityOnHand` luôn bằng số sản phẩm "Trong kho" cộng "Đã giữ chỗ".
 - Tồn kho chỉ ghi nhận khi phiếu nhập được duyệt. Lô "Tạm cách ly" và "Đã khóa" không xuất được và không tính vào tồn khả dụng.
+- **Phiếu nhập lập từ đơn mua hàng** (`PurchaseOrder`, nhận qua `POST /api/purchase-orders`):
+  - Một đơn chỉ có một phiếu (UNIQUE `GoodsReceipt.PurchaseOrderId`). Nhà cung cấp và mặt hàng lấy theo đơn.
+  - Lệch số đặt thì phải có ghi chú chênh lệch. Mặt hàng chưa giao thì ghi lý do ở ghi chú phiếu, và không tạo lô.
+  - `DocumentQuantity` của lô là số đặt mua (chỉ lưu khi khác số nhận).
+  - Trạng thái đơn đi theo phiếu: Chờ giao → Đang nhập → Đã nhập. Hủy duyệt phiếu thì đơn về Đang nhập. Chỉ hủy được đơn Chờ giao.
+  - Hàng của đơn chưa nhập chỉ hiển thị là "Đang về" (`Basis.Incoming`), không tính vào tồn ròng Q8.
+  - Test lập phiếu nhập thì tạo đơn mua trước (`TestStock.PurchaseAsync`).
 - Phiếu xuất không qua bước duyệt. FIFO xếp theo ngày phiếu nhập, rồi `ReceiptDetailId`. Mỗi lúc chỉ một nhân viên giữ một phiếu xuất.
 - **Lấy hàng** có bốn cách:
   - Quét tem sản phẩm (`ScanAsync`): nhận cả mã khác cùng lô còn trên kệ, khi đó đổi chỗ giữ với một mã chưa lấy.

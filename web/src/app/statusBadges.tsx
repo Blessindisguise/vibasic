@@ -1,6 +1,7 @@
 import { StatusBadge } from '../design';
 import type { AbnormalSource, ApprovalStatus, HandlingMethod, LotStatus, ReceiptStatus, ReportScope, ReportState } from './receiving';
 import type { IssueStatus, ItemStatus, OrderStatus } from './issuing';
+import type { PurchaseOrderStatus } from './purchasing';
 import type { PlanStatus } from './stock';
 
 type Size = 'md' | 'lg';
@@ -34,6 +35,15 @@ export function IssueStatusBadge({ status, size }: { status: IssueStatus; size?:
     case 'ready': return <StatusBadge status="pending" label="Chờ lấy hàng" icon="scan-barcode" size={size} />;
     case 'cancelled': return <StatusBadge status="draft" label="Đã hủy" icon="ban" size={size} />;
     case 'issued': return <StatusBadge status="info" label="Đã xuất" icon="truck" size={size} />;
+  }
+}
+
+export function PurchaseOrderStatusBadge({ status, size }: { status: PurchaseOrderStatus; size?: Size }) {
+  switch (status) {
+    case 'open': return <StatusBadge status="pending" label="Chờ giao" icon="truck" size={size} />;
+    case 'receiving': return <StatusBadge status="info" label="Đang nhập" icon="package-plus" size={size} />;
+    case 'received': return <StatusBadge status="approved" label="Đã nhập" icon="package-check" size={size} />;
+    case 'cancelled': return <StatusBadge status="draft" label="Đã hủy" icon="ban" size={size} />;
   }
 }
 

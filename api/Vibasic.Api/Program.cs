@@ -14,6 +14,7 @@ using Vibasic.Infrastructure.Abnormal;
 using Vibasic.Infrastructure.Catalog;
 using Vibasic.Infrastructure.Decision;
 using Vibasic.Infrastructure.Issuing;
+using Vibasic.Infrastructure.Purchasing;
 using Vibasic.Infrastructure.Stocktaking;
 using Vibasic.Infrastructure.Receiving;
 using Vibasic.Infrastructure.Seed;
@@ -25,6 +26,7 @@ builder.Services.AddDbContext<VibasicDbContext>(o =>
 builder.Services.AddScoped<CodeGenerator>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<ReceiptService>();
+builder.Services.AddScoped<PurchaseOrderService>();
 builder.Services.AddScoped<AbnormalReportService>();
 builder.Services.AddScoped<IssueService>();
 builder.Services.AddScoped<StocktakeService>();

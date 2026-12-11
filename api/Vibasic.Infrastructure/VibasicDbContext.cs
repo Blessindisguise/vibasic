@@ -12,6 +12,8 @@ public class VibasicDbContext(DbContextOptions<VibasicDbContext> options) : DbCo
     public DbSet<StockItem> StockItems => Set<StockItem>();
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
     public DbSet<GoodsReceiptDetail> GoodsReceiptDetails => Set<GoodsReceiptDetail>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderDetail> PurchaseOrderDetails => Set<PurchaseOrderDetail>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderDetail> OrderDetails => Set<OrderDetail>();
     public DbSet<GoodsIssue> GoodsIssues => Set<GoodsIssue>();
@@ -99,6 +101,29 @@ public class VibasicDbContext(DbContextOptions<VibasicDbContext> options) : DbCo
             e.HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId);
             e.HasOne(x => x.Creator).WithMany().HasForeignKey(x => x.CreatedBy);
             e.HasOne(x => x.Approver).WithMany().HasForeignKey(x => x.ApprovedBy);
+            // One purchase order, one receipt: a second receipt for the same order fails here even if two staff start at once.
+            e.HasOne(x => x.PurchaseOrder).WithOne(p => p.Receipt).HasForeignKey<GoodsReceipt>(x => x.PurchaseOrderId);
+            e.HasIndex(x => x.PurchaseOrderId).IsUnique().HasFilter("[PurchaseOrderId] IS NOT NULL");
+        });
+        m.Entity<PurchaseOrder>(e =>
+        {
+            e.ToTable("PurchaseOrder").HasKey(x => x.PurchaseOrderId);
+            e.Property(x => x.ExternalCode).HasMaxLength(50).IsRequired();
+            e.HasIndex(x => x.ExternalCode).IsUnique();
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.CancelReason).HasMaxLength(255);
+            e.HasOne(x => x.Supplier).WithMany().HasForeignKey(x => x.SupplierId);
+            e.HasOne(x => x.Canceller).WithMany().HasForeignKey(x => x.CancelledBy);
+            e.HasIndex(x => new { x.SupplierId, x.Status });
+            // Two staff starting a receipt from the same order: only the first status change is saved.
+            e.Property(x => x.Status).IsConcurrencyToken();
+        });
+        m.Entity<PurchaseOrderDetail>(e =>
+        {
+            e.ToTable("PurchaseOrderDetail").HasKey(x => x.PurchaseOrderDetailId);
+            e.HasOne(x => x.PurchaseOrder).WithMany(p => p.Details).HasForeignKey(x => x.PurchaseOrderId);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+            e.HasIndex(x => new { x.PurchaseOrderId, x.ProductId }).IsUnique();
         });
         m.Entity<GoodsReceiptDetail>(e =>
         {
@@ -250,7 +275,7 @@ public class VibasicDbContext(DbContextOptions<VibasicDbContext> options) : DbCo
 
         // Documents reference users and lots (receipt detail lines) many times; never cascade-delete through them.
         // Only a detail row is deleted together with its parent document.
-        var detailTables = new[] { typeof(GoodsReceiptDetail), typeof(OrderDetail), typeof(GoodsIssueDetail), typeof(StocktakePlanDetail), typeof(StocktakeDetail), typeof(StocktakeItem), typeof(AbnormalReportItem) };
+        var detailTables = new[] { typeof(GoodsReceiptDetail), typeof(PurchaseOrderDetail), typeof(OrderDetail), typeof(GoodsIssueDetail), typeof(StocktakePlanDetail), typeof(StocktakeDetail), typeof(StocktakeItem), typeof(AbnormalReportItem) };
         foreach (var fk in m.Model.GetEntityTypes().SelectMany(t => t.GetForeignKeys()))
         {
             var isDetailToParent = detailTables.Contains(fk.DeclaringEntityType.ClrType)

@@ -71,6 +71,7 @@ App không gửi thông báo. Mỗi việc hiện ở màn hình riêng, kèm s�
 | **Tồn ròng** | Tồn khả dụng − tổng số lượng của các đơn hàng đã tiếp nhận nhưng chưa xuất (trạng thái Chưa xuất, Chờ xử lý, Đang xuất). Đây là số dùng cho cảnh báo và đề xuất bổ sung. |
 | **Tồn thực tế** | Khả dụng + tạm cách ly + đã khóa. |
 | **Hàng lỗi** | Sản phẩm đã tách ra theo biên bản bất thường, chờ xử lý theo hướng quản lý đã chọn. Không tính vào tồn thực tế. Xử lý xong thì rời kho ("Đã loại bỏ") hoặc, nếu sửa được, trở về "Trong kho". |
+| **Đang về** | Số lượng đặt mua của các đơn mua Chờ giao hoặc Đang nhập (hàng đã đặt, chưa vào tồn). Hiện ở màn Đề xuất bổ sung và chi tiết cảnh báo **để tham khảo**; không tính vào tồn ròng. |
 
 Lô "Tạm cách ly" và "Đã khóa" **không được xuất** và không tính vào tồn khả dụng.
 
@@ -84,6 +85,15 @@ Lô "Tạm cách ly" và "Đã khóa" **không được xuất** và không tín
 | Chờ duyệt | Đã gửi quản lý. Tồn kho **chưa** được ghi nhận. |
 | Đã duyệt | Tồn kho của các lô "Bình thường" được ghi nhận. |
 | Từ chối | Tồn kho giữ nguyên. Nhân viên sửa phiếu và gửi lại; phiếu gửi lại hiện lý do lần trước. |
+
+**Đơn mua hàng** (từ bộ phận mua hàng; mỗi đơn chỉ lập một phiếu nhập)
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| Chờ giao | Chưa có phiếu nhập. Hiện ở tab Đơn mua chờ giao của nhân viên. Số lượng tính là **hàng đang về** (chỉ để tham khảo, không vào tồn ròng). |
+| Đang nhập | Đã lập phiếu nhập, phiếu chưa được duyệt (đang nhập kho, chờ duyệt hoặc bị từ chối để sửa). Vẫn tính là hàng đang về. |
+| Đã nhập | Phiếu nhập đã duyệt; hàng đã vào tồn. Hủy duyệt phiếu thì đơn trở về Đang nhập. |
+| Đã hủy | Bộ phận mua hàng hủy đơn trước khi giao. Chỉ hủy được đơn Chờ giao. |
 
 **Lô**
 
@@ -160,14 +170,16 @@ Quản lý có thể "Hủy quyết định" để đưa biên bản về Chờ 
 
 ### 3.1 Nhập kho (`Nhập kho`)
 
-1. Chọn **Lập phiếu nhập**.
-2. Chọn nhà cung cấp, hoặc chọn mặt hàng trước để hệ thống chọn nhà cung cấp theo.
-   - Khi đã có mặt hàng, danh sách chỉ còn nhà cung cấp của các mặt hàng đó. Bỏ các mặt hàng để chọn nhà cung cấp khác.
-3. Với mỗi mặt hàng:
-   - **Số thực nhận:** tổng số đếm được, **gồm cả hàng không đạt**.
+Phiếu nhập luôn lập từ một **đơn mua hàng** do bộ phận mua hàng gửi sang. Mỗi đơn mua chỉ lập một phiếu nhập.
+
+1. Màn Nhập kho có hai tab: **Đơn mua chờ giao** và **Phiếu nhập**. Hàng về thì mở tab Đơn mua chờ giao (nút **Lập phiếu nhập từ đơn mua** cũng dẫn tới đây), tìm theo mã đơn, nhà cung cấp hoặc mã hàng, rồi bấm vào đơn.
+2. Phiếu lấy sẵn nhà cung cấp và các mặt hàng của đơn; mỗi mặt hàng ghi **Đặt mua N**. Ghi **số chứng từ giao hàng** của nhà cung cấp.
+3. Đếm và kiểm tra từng mặt hàng:
+   - **Số thực nhận:** tổng số đếm được, **gồm cả hàng không đạt**. Nút **Nhận đủ theo đơn** điền nhanh số thực nhận bằng số đặt cho các dòng còn trống; vẫn phải đếm lại.
    - **Số không đạt:** phần này tách thành một lô "Tạm cách ly". Bắt buộc ghi **mô tả lỗi**; mô tả dùng để lập biên bản bất thường.
-   - **Số trên chứng từ:** chỉ ghi khi số thực nhận khác chứng từ giao hàng. Khi khác, bắt buộc ghi **ghi chú chênh lệch**.
-5. Lưu phiếu. Hệ thống tạo lô và mã sản phẩm, phiếu ở trạng thái "Đang nhập kho".
+   - **Thực nhận khác số đặt** (thiếu hoặc dư): bắt buộc ghi **ghi chú chênh lệch**.
+   - **Nhà cung cấp chưa giao** một mặt hàng: nhập số thực nhận 0 và ghi lý do ở **Ghi chú phiếu**. Mặt hàng đó không có lô.
+5. Lưu phiếu. Hệ thống tạo lô và mã sản phẩm, phiếu ở trạng thái "Đang nhập kho", đơn mua chuyển "Đang nhập".
 6. **In mã vạch:**
    - dán nhãn lô lên kiện hàng, dán nhãn sản phẩm lên từng sản phẩm;
    - xếp hàng vào kho; lô tạm cách ly để riêng ở khu hàng không đạt.
@@ -176,6 +188,7 @@ Quản lý có thể "Hủy quyết định" để đưa biên bản về Chờ 
    - Sau khi gửi, phiếu không sửa được, trừ khi bị từ chối.
 
 **Sửa phiếu** (chỉ khi phiếu đang nhập kho hoặc bị từ chối):
+- Phiếu vẫn theo đơn mua cũ, không đổi sang đơn khác được.
 - Mặt hàng giữ nguyên số đạt và số không đạt thì **giữ mã lô cũ**.
 - Mặt hàng đổi số lượng được tạo **mã lô và mã sản phẩm mới**, nên phải **in lại mã vạch**.
 
@@ -303,6 +316,12 @@ Gom mọi chứng từ chờ duyệt theo ba loại: phiếu nhập, phiếu ki�
   - phiếu trở về Chờ duyệt để duyệt lại hoặc từ chối.
   - Chỉ hủy được khi hàng của phiếu **chưa** bị giữ chỗ, xuất kho, đưa vào kiểm kê hoặc lập biên bản sau khi nhập. Nếu không hủy được, màn hình hiện "Không hủy duyệt được"; rê chuột lên để xem lý do.
 - Biên bản của lô không đạt chỉ xét được sau khi phiếu nhập đã duyệt.
+- Phiếu ghi mã **đơn mua** và có bảng **Đối chiếu đơn mua**: đặt mua, thực nhận, đạt, không đạt, chênh lệch và ghi chú của từng mặt hàng. Kiểm tra bảng này trước khi duyệt.
+
+**Đơn mua hàng** (nút **Đơn mua hàng** trên màn Phiếu nhập kho)
+- Liệt kê mọi đơn mua do bộ phận mua hàng gửi sang, lọc theo trạng thái, tìm theo mã đơn, nhà cung cấp, mã hàng hoặc mã phiếu nhập. Bấm vào đơn đã có phiếu để mở phiếu nhập.
+- **Hủy đơn mua:** chỉ với đơn Chờ giao, bắt buộc ghi lý do. Dùng khi bộ phận mua hàng đã hủy đơn với nhà cung cấp.
+- Đơn mua vào hệ thống qua API (`POST /api/purchase-orders`); tạm thời dùng quyền Quản lý thay cho khóa tích hợp với hệ thống mua hàng.
 
 **Phiếu xuất kho** (không cần duyệt; quản lý theo dõi ở màn Phiếu xuất kho)
 - **Gỡ người lấy hàng:** người đó không quét tiếp được. Các mã đã quét giữ nguyên; nhân viên khác nhận phiếu sẽ lấy tiếp. Quản lý báo trực tiếp cho người bị gỡ để bàn giao hàng đã lấy.

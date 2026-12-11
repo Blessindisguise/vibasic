@@ -6,6 +6,16 @@ CSDL làm theo **sơ đồ lớp Hình 3.10**: 19 bảng, tên bảng và tên c
 
 Các bảng dưới đây liệt kê những cột và giá trị **được thêm** vì đặc tả use case cần mà sơ đồ chưa có chỗ lưu. Mục đích là để cập nhật lại báo cáo cho khớp với code.
 
+## Đơn mua hàng làm đầu vào của nhập kho (migration `PurchaseOrders`, 11/12/2026)
+
+- **Lý do:** trước đây nhân viên tự lập phiếu nhập (chọn nhà cung cấp, mặt hàng, số lượng) mà hệ thống không có dữ liệu bộ phận mua hàng đã đặt gì. Xuất kho đã có đầu vào là đơn hàng từ hệ thống bán hàng; nhập kho nay cũng có đầu vào là **đơn mua hàng** từ hệ thống mua hàng.
+- **Hai bảng mới** `PurchaseOrder`, `PurchaseOrderDetail` (cùng khuôn với `Order`, `OrderDetail`): CSDL từ 22 lên **24 bảng**. Không gộp vào bảng `Order` vì đơn bán và đơn mua sẽ lẫn nhau, mọi chỗ tính nhu cầu và tồn ròng phải lọc theo loại đơn.
+- **Một đơn mua – một phiếu nhập:** `GoodsReceipt.PurchaseOrderId` có UNIQUE (lọc khác NULL). Phiếu nhập mới bắt buộc có đơn mua; nhà cung cấp và mặt hàng lấy theo đơn. Cột cho phép NULL chỉ để giữ phiếu lập trước khi có đơn mua.
+- **Đối chiếu:** nhân viên nhập số thực nhận, số không đạt của từng mặt hàng trong đơn. Lệch số đặt phải ghi chú chênh lệch; mặt hàng chưa giao (nhận 0) ghi lý do ở ghi chú phiếu và không tạo lô. `GoodsReceiptDetail.DocumentQuantity` từ nay là **số đặt mua** (chỉ lưu khi khác số thực nhận), do hệ thống điền từ đơn, thay cho "số trên chứng từ" nhân viên tự nhập.
+- **Trạng thái đơn mua** đi theo phiếu nhập: Chờ giao → (lập phiếu) Đang nhập → (duyệt phiếu) Đã nhập; hủy duyệt phiếu thì về Đang nhập. Đã hủy: bộ phận mua hàng hủy trước khi giao, chỉ với đơn Chờ giao.
+- **Tồn ròng (Q8) không đổi.** Số lượng của đơn Chờ giao và Đang nhập chỉ hiển thị là "Đang về" ở màn Đề xuất bổ sung và chi tiết cảnh báo, để Quản lý tham khảo. Q10 (không đề xuất lại trong L + 3 ngày sau khi lập báo cáo) giữ nguyên.
+- Đơn mua vào qua `POST /api/purchase-orders`; tạm dùng quyền Quản lý thay cho khóa tích hợp, như đơn bán.
+
 ## Bỏ duyệt phiếu xuất và bỏ thông báo (migration `IssueNoApprovalNoNotifications`, 12/11/2026)
 
 - **Phiếu xuất không cần Quản lý duyệt.** Đơn hàng đã quyết định xuất gì, hệ thống chọn lô theo FIFO, quét từng tem khi lấy hàng chặn lấy nhầm; bước duyệt không kiểm soát thêm được gì mà làm chậm khi có nhiều đơn lẻ. Quản lý vẫn có Hủy đơn, Gỡ người lấy hàng và duyệt biên bản bất thường.
@@ -26,7 +36,8 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
 | GoodsReceipt, Stocktake, AbnormalReport, ReplenishmentProposal | `ApprovedAt` | datetime2 NULL | Hiển thị thời điểm duyệt cạnh người duyệt (tiến trình duyệt) |
 | GoodsReceipt | `SubmittedAt`, `Note` | datetime2 NULL, nvarchar(255) NULL | Thời điểm gửi duyệt; ghi chú chung của phiếu |
 | GoodsReceiptDetail | `LotCode` | nvarchar(50), UNIQUE | Mã lô LOT-yymm-nnn in trên mã vạch lô (UC_04 bước 8). Sơ đồ lớp không có cột mã lô. |
-| GoodsReceiptDetail | `DocumentQuantity`, `Note` | int NULL, nvarchar(255) NULL | UC_04 3.1: số lượng trên chứng từ khác số thực nhận, ghi chú chênh lệch |
+| GoodsReceiptDetail | `DocumentQuantity`, `Note` | int NULL, nvarchar(255) NULL | UC_04 3.1: số đặt mua (theo đơn mua) khi khác số thực nhận, ghi chú chênh lệch. Trước migration `PurchaseOrders`: số trên chứng từ giao hàng |
+| GoodsReceipt | `PurchaseOrderId` | int NULL, FK(PurchaseOrder), UNIQUE khi khác NULL | Đơn mua của phiếu: mỗi đơn mua đúng một phiếu nhập. Bắt buộc với phiếu mới (migration `PurchaseOrders`) |
 | GoodsIssue | `CreatedBy` | int FK(User) | NFR bảo mật: ghi người lập trên mọi chứng từ |
 | GoodsIssue | `ReceiverName`, `DeliveredAt`, `DeliveredBy` | nvarchar(100), datetime2, int FK(User) | UC_08 bước 6: biên bản giao hàng. `DeliveredBy` là nhân viên kho giao, `ReceiverName` là người nhận hàng tại kho (tài xế hoặc khách tự lấy) |
 | GoodsIssue | `ReceiverPhone`, `VehiclePlate` | nvarchar(20) NULL, nvarchar(20) NULL | Biên bản giao hàng ghi thêm số điện thoại người nhận và biển số xe chở hàng, để đối chiếu khi hàng đã rời kho (migration `DeliveryContact`) |
@@ -62,6 +73,8 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
 |---|---|---|
 | `StocktakeItem` | StocktakeItemId, DetailId FK(StocktakeDetail, xoá theo), ItemId FK(StockItem), UNIQUE(DetailId, ItemId) | Các mã đã quét khi đếm lô bằng tem, để biết chính xác sản phẩm nào thiếu |
 | `ReplenishmentReport` | ReportId, Code (DX-yymm-nnnn, UNIQUE), CreatedAt, CreatedBy FK(User), ProposalCount, SupplierCount, TotalQuantity, Snapshot nvarchar(max) | UC_18: báo cáo đề xuất bổ sung Quản lý lập từ các đề xuất đã chọn. `Snapshot` lưu nội dung báo cáo (JSON) để in lại đúng như lúc lập |
+| `PurchaseOrder` | PurchaseOrderId, ExternalCode (UNIQUE), SupplierId FK(Supplier), OrderDate, ExpectedDate date NULL, Status, Note, CancelReason, CancelledAt, CancelledBy FK(User) | Đơn mua hàng từ hệ thống mua hàng, đầu vào của nhập kho (migration `PurchaseOrders`) |
+| `PurchaseOrderDetail` | PurchaseOrderDetailId, PurchaseOrderId FK(PurchaseOrder, xoá theo), ProductId FK(Product), Quantity, UNIQUE(PurchaseOrderId, ProductId) | Mặt hàng và số lượng đặt mua; mặt hàng phải do nhà cung cấp của đơn cung cấp |
 | `AbnormalReportItem` | ReportItemId, ReportId FK(AbnormalReport, xoá theo), ItemId FK(StockItem), UNIQUE(ReportId, ItemId) | Các sản phẩm lỗi ghi trên biên bản. Biên bản lập khi nhập kho ghi mọi sản phẩm của lô không đạt |
 
 ## Giá trị trạng thái thêm
@@ -73,6 +86,7 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
 | Order.Status | Chưa xuất / Chờ xử lý / Đã xuất | **Đang xuất**, **Đã hủy** | Đang xuất: đơn đã có phiếu xuất nhưng chưa giao. Đã hủy: khách hủy, không còn tính vào tồn ròng (Q8) và nhu cầu (Q1) |
 | GoodsIssue.Status | Chờ duyệt / Đã duyệt / Từ chối / Chờ xử lý / Đã xuất | **Đổi thành** Chờ lấy hàng / Đã hủy / Đã xuất | Phiếu không cần duyệt: lập xong là "Chờ lấy hàng". "Đã hủy" (thay cho Chờ xử lý, migration `OrderCancel`): phiếu kết thúc không giao, hàng đã nhả, vì đơn bị hủy hoặc không đủ hàng thay thế (UC_08 3.2). Lý do ở `CancelReason` |
 | StocktakePlan.Status | Chờ thực hiện / Hoàn thành | **Đang kiểm kê** | Đã có phiếu kiểm kê đang chờ duyệt |
+| PurchaseOrder.Status (mới) | — | **Chờ giao**, **Đang nhập**, **Đã nhập**, **Đã hủy** | Theo phiếu nhập lập từ đơn: chưa có phiếu / phiếu chưa duyệt / phiếu đã duyệt; Đã hủy khi bộ phận mua hàng hủy trước khi giao |
 | ReplenishmentProposal.Status | Chờ duyệt / Đã duyệt / Từ chối | **Đổi thành** Chờ xem xét / Đã lập báo cáo / Không đề xuất; thêm **Đã đóng** | Đề xuất chỉ là gợi ý: Quản lý xem xét rồi lập báo cáo cho bộ phận mua hàng, hệ thống dừng ở đó (không theo dõi mua hay hàng về). Đã đóng: hệ thống tự đóng khi tồn vượt ROP trước khi Quản lý xử lý. Migration đổi dữ liệu cũ: Đã duyệt và Đã nhập hàng → Đã lập báo cáo, Chờ duyệt → Chờ xem xét, Từ chối → Không đề xuất |
 
 ## Quy ước
@@ -94,7 +108,8 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
   - Biên bản của lô cách ly khi nhập chỉ được xử lý sau khi phiếu nhập đã duyệt (UC_05 bước 6 rồi bước 7).
   - Khi phiếu bị từ chối, `ApprovedBy` và `ApprovedAt` ghi người và thời điểm từ chối. Khi phiếu được gửi lại, hai cột này được xoá.
   - Mỗi dòng nhận tối đa 2.000 sản phẩm, vì mã sản phẩm có 4 chữ số cho mỗi SKU trong tháng.
-  - Mặt hàng trên phiếu phải do nhà cung cấp của phiếu cung cấp (nhà cung cấp chính của hàng hóa). Chọn nhà cung cấp trước thì chỉ hiện hàng của nhà cung cấp đó; chọn mặt hàng trước thì nhà cung cấp được chọn theo, và danh sách nhà cung cấp chỉ còn nhà cung cấp của các mặt hàng đã chọn. Server cũng kiểm tra điều này.
+  - Phiếu nhập lập từ một đơn mua hàng (mỗi đơn một phiếu): nhà cung cấp và mặt hàng lấy theo đơn, chỉ nhận mặt hàng có trong đơn. Đơn mua chỉ chứa hàng do nhà cung cấp của đơn cung cấp (nhà cung cấp chính của hàng hóa); server kiểm tra khi tiếp nhận đơn.
+  - Số thực nhận khác số đặt mua phải ghi chú chênh lệch. Mặt hàng của đơn chưa giao (nhận 0 hoặc không có trên phiếu) phải ghi lý do ở ghi chú phiếu và không tạo lô.
 - **Xuất kho (UC_07–09):**
   - Sản phẩm được phân bổ khi đang "Trong kho", chưa gắn phiếu nào, thuộc lô "Bình thường" của phiếu nhập đã duyệt. Thứ tự FIFO tính theo ngày phiếu nhập, rồi theo lô, rồi theo mã sản phẩm.
   - Lập phiếu thì sản phẩm chuyển "Đã giữ chỗ" và vẫn được tính trong tồn của lô cho đến khi giao hàng. Phiếu ở "Chờ lấy hàng", không qua duyệt.
@@ -260,5 +275,5 @@ Các bảng dưới đây liệt kê những cột và giá trị **được th�
   - UC_12 thêm bước sau duyệt: chọn hướng xử lý; nhân viên nhận xử lý và hoàn thành; tồn kho cập nhật theo hướng xử lý (bảng 3.36 thêm `HandlingMethod`, `HandlingPlan`, `HandlingStatus`, `HandledBy`, `HandlingStartedAt`, `HandledAt`; bảng 3.25 thêm `HandledAt`, trạng thái "Đã loại bỏ").
 - **UC_04, UC_18:**
   - Phiếu nhập có thêm số chứng từ giao hàng (bảng 3.26 thêm `DeliveryNoteNo`).
-  - UC_04 bước 4 (chọn mặt hàng): chỉ chọn được mặt hàng của nhà cung cấp đã chọn, hoặc chọn mặt hàng trước để hệ thống chọn nhà cung cấp.
-  - UC_18: "duyệt đề xuất" thành "lập báo cáo đề xuất" (bảng mới `ReplenishmentReport`, bảng 3.39 thêm `ReportId` và đổi giá trị trạng thái). Phiếu nhập không nối với đề xuất.
+  - UC_04: tiền điều kiện "có đơn mua hàng từ hệ thống mua hàng"; bước đầu là **chọn đơn mua chờ giao** thay cho chọn nhà cung cấp và mặt hàng. Thêm bước đối chiếu số thực nhận với số đặt mua (luồng thay thế: giao thiếu, giao dư, chưa giao một mặt hàng). Thêm bảng PurchaseOrder, PurchaseOrderDetail và cột GoodsReceipt.PurchaseOrderId vào sơ đồ lớp.
+  - UC_18: "duyệt đề xuất" thành "lập báo cáo đề xuất" (bảng mới `ReplenishmentReport`, bảng 3.39 thêm `ReportId` và đổi giá trị trạng thái). Phiếu nhập không nối với đề xuất; đơn mua hàng cũng không nối với báo cáo đề xuất.

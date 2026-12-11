@@ -200,7 +200,8 @@ public class DecisionTests
         var p = c.P(sku);
         var need = (int)Math.Ceiling(p.Policy!.CurrentROP!.Value) - await c.Net(sku) + 10;
 
-        var r = await c.Receipts.CreateAsync(new ReceiptInput(p.SupplierId, null, [new(p.ProductId, need, 0, null, null, null)]), c.Staff);
+        var order = await TestStock.PurchaseAsync(c.Db, c.Clock, (p, need));
+        var r = await c.Receipts.CreateAsync(new ReceiptInput(order, null, [new(p.ProductId, need, 0, null, null)]), c.Staff);
         await c.Receipts.SubmitAsync(r.ReceiptId, c.Staff);
         var alert = c.OpenAlert(sku);
         Assert.NotNull(alert); // nothing changes before approval
@@ -372,5 +373,28 @@ public class DecisionTests
         await c.Replenish.RecalculateAsync();
         Assert.DoesNotContain(c.Db.ReplenishmentProposals, r => r.ProductId == a.ProductId && r.Status == ProposalStatus.Pending);
         Assert.DoesNotContain(c.Db.ReplenishmentProposals, r => r.ProductId == b.ProductId && r.Status == ProposalStatus.Pending);
+    }
+
+    [Fact]
+    public async Task Goods_on_order_are_shown_as_incoming_but_not_counted_in_net_stock()
+    {
+        await using var c = await Setup();
+        var p = c.P("THT-02");
+        async Task<Basis> Current() => (await c.Controller().Overview()).Single(r => r.Basis.ProductId == p.ProductId).Basis;
+        var before = await Current();
+        Assert.Equal(0, before.Incoming); // the seeded orders are all received
+
+        var order = await TestStock.PurchaseAsync(c.Db, c.Clock, (p, 40));
+        var open = await Current();
+        Assert.Equal(40, open.Incoming);
+        Assert.Equal(before.Net, open.Net); // Q8 unchanged
+
+        var r = await c.Receipts.CreateAsync(new ReceiptInput(order, null, [new(p.ProductId, 40, 0, null, null)]), c.Staff);
+        Assert.Equal(40, (await Current()).Incoming); // arrived, not in stock until approved
+        await c.Receipts.SubmitAsync(r.ReceiptId, c.Staff);
+        await c.Receipts.ApproveAsync(r.ReceiptId, c.Manager);
+        var received = await Current();
+        Assert.Equal(0, received.Incoming);
+        Assert.Equal(before.Net + 40, received.Net);
     }
 }

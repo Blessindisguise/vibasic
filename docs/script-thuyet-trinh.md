@@ -139,7 +139,7 @@ Phần lý thuyết nói nhanh vừa phải. Riêng slide 9 (ROP, EOQ) là trọ
 
 ### Slide 16 · Sơ đồ lớp · 0:20
 
-> Cơ sở dữ liệu gồm 22 bảng. Điểm đáng chú ý là không có bảng lô riêng: mỗi dòng chi tiết phiếu nhập là một lô, và mỗi sản phẩm là một bản ghi có mã riêng, nên truy được từng sản phẩm thuộc lô nào, đang ở trạng thái nào.
+> Cơ sở dữ liệu gồm 24 bảng. Điểm đáng chú ý là không có bảng lô riêng: mỗi dòng chi tiết phiếu nhập là một lô, và mỗi sản phẩm là một bản ghi có mã riêng, nên truy được từng sản phẩm thuộc lô nào, đang ở trạng thái nào.
 
 ## 4. Demo sản phẩm (slide 17)
 
@@ -169,10 +169,11 @@ Tên hàng, lô và số lượng dưới đây lấy từ dữ liệu demo nạ
 
 ### 0:30–1:40 · Nhập kho (Nhân viên)
 
-1. **Nhập kho** → **Lập phiếu nhập**.
-2. **Nhà cung cấp**: Gỗ keo Phú Thịnh. **Số chứng từ giao hàng**: `PT-HD-09001`.
-3. Mặt hàng: **MUO-01 Muỗng gỗ ăn súp 18cm**. **Số thực nhận** `20`, **Số không đạt** `2`, **Mô tả lỗi**: `Cán muỗng bị nứt sau khi sấy.`
-   - Nói: "Danh sách mặt hàng chỉ gồm hàng của nhà cung cấp đã chọn. Hàng không đạt được ghi ngay trên phiếu."
+1. **Nhập kho** → tab **Đơn mua chờ giao** → bấm đơn của **Gỗ keo Phú Thịnh** (MUO-01 ×20, giao hôm nay).
+   - Nói: "Bộ phận mua hàng đặt hàng và gửi đơn mua sang hệ thống. Hàng về, nhân viên chọn đúng đơn mua đó; mỗi đơn chỉ lập một phiếu nhập."
+2. **Số chứng từ giao hàng**: `PT-HD-09001`. Nhà cung cấp và mặt hàng đã lấy sẵn theo đơn.
+3. Dòng **MUO-01 Muỗng gỗ ăn súp 18cm** (Đặt mua 20): **Số thực nhận** `20`, **Số không đạt** `2`, **Mô tả lỗi**: `Cán muỗng bị nứt sau khi sấy.`
+   - Nói: "Nhân viên đối chiếu số thực nhận với số đặt mua; nếu lệch phải ghi chú lý do. Hàng không đạt được ghi ngay trên phiếu."
 4. **Lưu và tạo mã lô**.
    - Nói: "Hệ thống tách thành hai lô: 18 cái đạt ở trạng thái Bình thường, 2 cái không đạt ở trạng thái Tạm cách ly. Mỗi sản phẩm được cấp một mã riêng."
 5. **In mã vạch**: tab mới hiện tem lô và tem từng sản phẩm. Xem 3 giây rồi đóng tab.
@@ -183,7 +184,7 @@ Tên hàng, lô và số lượng dưới đây lấy từ dữ liệu demo nạ
 
 1. **Chờ duyệt** (số trên menu vừa tăng) → tab **Phiếu nhập kho** → bấm phiếu vừa gửi (Gỗ keo Phú Thịnh, `PT-HD-09001`).
 2. **Duyệt phiếu** → **Duyệt phiếu**.
-   - Nói: "Sau khi duyệt, 20 sản phẩm vào tồn kho. Lô cách ly vẫn chưa xuất được. Hệ thống kiểm tra lại điểm đặt hàng của mặt hàng này ngay."
+   - Nói: "Phiếu có bảng đối chiếu với đơn mua. Sau khi duyệt, 20 sản phẩm vào tồn kho và đơn mua chuyển Đã nhập. Lô cách ly vẫn chưa xuất được. Hệ thống kiểm tra lại điểm đặt hàng của mặt hàng này ngay."
 
 ### 2:20–3:10 · Xử lý hàng lỗi (Quản lý → Nhân viên)
 
@@ -275,7 +276,7 @@ Mở báo cáo, mục 3.4 (Hình 3.11–3.26), và trình bày lần lượt b�
 
 ### Slide 18 · Kết quả, hạn chế, hướng phát triển · 0:40
 
-> Về kết quả, đề tài đã phân tích bốn nghiệp vụ kho, đặc tả 20 ca sử dụng, thiết kế cơ sở dữ liệu 22 bảng, và các quy tắc nghiệp vụ được kiểm tra bằng 93 ca kiểm thử tự động, tất cả đều đạt. Phần mềm quản lý hàng theo lô và từng sản phẩm, xuất kho theo FIFO, và tự động cảnh báo, đề xuất bổ sung theo ROP, EOQ.
+> Về kết quả, đề tài đã phân tích bốn nghiệp vụ kho, đặc tả 20 ca sử dụng, thiết kế cơ sở dữ liệu 24 bảng, và các quy tắc nghiệp vụ được kiểm tra bằng 93 ca kiểm thử tự động, tất cả đều đạt. Phần mềm quản lý hàng theo lô và từng sản phẩm, xuất kho theo FIFO, và tự động cảnh báo, đề xuất bổ sung theo ROP, EOQ.
 > Hạn chế là phần mềm mới chạy thử trên dữ liệu mô phỏng; đã có giao diện nhận đơn nhưng chưa nối với hệ thống bán hàng; mô hình giả định nhu cầu ổn định, chưa xét mùa vụ và chiết khấu; và mới hỗ trợ một kho.
 > Hướng phát triển là chạy thử tại kho để hiệu chỉnh L, S, H theo số liệu thực tế, kết nối hệ thống bán hàng, phân loại ABC và dự báo theo mùa, và mở rộng cho nhiều kho.
 
@@ -302,7 +303,9 @@ Các tình huống này đã có sẵn trong dữ liệu mẫu:
 | Câu hỏi | Mở ở đâu (Quản lý) |
 |---|---|
 | Phiếu nhập bị từ chối thì sao? | **Phiếu nhập kho**, lọc trạng thái Từ chối: phiếu thớt teak THT-03, có lý do từ chối |
-| Lô cách ly khi nhập trông thế nào? | **Chờ duyệt** → **Phiếu nhập kho**: phiếu Gỗ keo Phú Thịnh (MUO-01 lỗi 6 cái, MUO-03 lệch chứng từ 5 cái) |
+| Lô cách ly khi nhập trông thế nào? | **Chờ duyệt** → **Phiếu nhập kho**: phiếu Gỗ keo Phú Thịnh (MUO-01 lỗi 6 cái, MUO-03 giao thiếu 5 cái so với đơn mua; xem bảng Đối chiếu đơn mua) |
+| Đơn mua hàng ở đâu, hủy thế nào? | **Phiếu nhập kho** → **Đơn mua hàng**: đủ trạng thái Chờ giao, Đang nhập, Đã nhập, Đã hủy (đơn KHA-04 bị hủy, có lý do). Nút **Hủy đơn** chỉ có ở đơn Chờ giao |
+| Hàng đã đặt mua mà chưa về có tính vào tồn không? | **Đề xuất bổ sung**: cột **Đang về** (MUO-01, THT-01, MUO-02, KHA-02, DUA-01). Chỉ để tham khảo, tồn ròng theo Q8 không cộng phần này |
 | Biên bản đang được xử lý? | **Biên bản bất thường**: biên bản vá gỗ MUO-02, hướng Sửa chữa, đang xử lý |
 | Nghi lỗi cả lô? | **Biên bản bất thường**: biên bản khay KHA-01 "nghi cả lô bị mọt", lô đang tạm cách ly |
 | Lấy cả lô một lần? | **Phiếu xuất kho**: phiếu Ống cắm đũa KHA-02 của Đại lý Thanh Tâm Gia Lâm. Mở bằng tài khoản nhân viên để thấy nút **Lấy cả lô** |

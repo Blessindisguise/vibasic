@@ -17,9 +17,12 @@ namespace Vibasic.Api.Controllers;
 /// <param name="Net">Tồn ròng = Available − Ordered (Q8).</param>
 /// <param name="DaysLeft">Q11: Net ÷ d; null without demand.</param>
 /// <param name="Priority">Q12 on the current figures; null when none applies or ROP is not calculated.</param>
+/// <param name="Incoming">Ordered from the supplier and not in stock yet: purchase orders "Chờ giao" or "Đang nhập". For reference
+/// only; net stock (Q8) does not count it.</param>
 public record Basis(int ProductId, string Sku, string ProductName, string Unit, int CategoryId, string CategoryName, int SupplierId, string SupplierName,
     int Available, int Ordered, int Net, decimal? AvgDailyDemand, decimal? Sigma, int LeadTimeDays, decimal? SafetyStock,
-    decimal OrderingCost, decimal HoldingCost, decimal? Rop, decimal? Eoq, DateTime? CalculatedAt, decimal? DaysLeft, DemandState DemandState, Priority? Priority);
+    decimal OrderingCost, decimal HoldingCost, decimal? Rop, decimal? Eoq, DateTime? CalculatedAt, decimal? DaysLeft, DemandState DemandState, Priority? Priority,
+    int Incoming = 0);
 
 /// <summary>Where a product stands (Q3, Q12): "Chưa đủ dữ liệu", "Hàng chậm luân chuyển", at or below ROP, "Theo dõi", or fine.</summary>
 public enum StockState { Insufficient, SlowMoving, Alert, Watch, Ok }
@@ -210,7 +213,13 @@ public class DecisionController(VibasicDbContext db, ReplenishmentService replen
                 Policy = p.Policy,
             })
             .ToListAsync();
-        var stock = await replenishment.StockAsync(products.Select(p => p.ProductId).ToList());
+        var ids = products.Select(p => p.ProductId).ToList();
+        var stock = await replenishment.StockAsync(ids);
+        var incoming = await db.PurchaseOrderDetails
+            .Where(d => ids.Contains(d.ProductId)
+                && (d.PurchaseOrder.Status == PurchaseOrderStatus.Open || d.PurchaseOrder.Status == PurchaseOrderStatus.Receiving))
+            .GroupBy(d => d.ProductId).Select(g => new { g.Key, Quantity = g.Sum(d => d.Quantity) })
+            .ToDictionaryAsync(x => x.Key, x => x.Quantity);
         return products.ToDictionary(p => p.ProductId, p =>
         {
             var pol = p.Policy;
@@ -221,7 +230,8 @@ public class DecisionController(VibasicDbContext db, ReplenishmentService replen
             return new Basis(p.ProductId, p.SKU, p.ProductName, p.Unit, p.CategoryId, p.CategoryName, p.SupplierId, p.SupplierName,
                 available, ordered, net, d, pol?.DemandStdDev, pol?.LeadTimeDays ?? 0, pol?.SafetyStock,
                 pol?.OrderingCost ?? 0, pol?.HoldingCost ?? 0, pol?.CurrentROP, pol?.CurrentEOQ, pol?.LastROPCalculatedAt,
-                d is > 0 ? ReplenishmentRules.DaysLeft(net, d.Value) : null, pol?.DemandState ?? DemandState.InsufficientData, priority);
+                d is > 0 ? ReplenishmentRules.DaysLeft(net, d.Value) : null, pol?.DemandState ?? DemandState.InsufficientData, priority,
+                incoming.GetValueOrDefault(p.ProductId));
         });
     }
 }

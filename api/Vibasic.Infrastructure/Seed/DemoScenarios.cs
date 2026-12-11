@@ -3,6 +3,7 @@ using Vibasic.Domain;
 using Vibasic.Infrastructure.Abnormal;
 using Vibasic.Infrastructure.Decision;
 using Vibasic.Infrastructure.Issuing;
+using Vibasic.Infrastructure.Purchasing;
 using Vibasic.Infrastructure.Receiving;
 using Vibasic.Infrastructure.Stocktaking;
 
@@ -51,6 +52,7 @@ public static class DemoScenarios
         var receipts = new ReceiptService(db, codes, clock, replenish);
         var abnormal = new AbnormalReportService(db, clock, replenish, issues);
         var stocktakes = new StocktakeService(db, codes, clock, issues, replenish);
+        var purchases = new PurchaseOrderService(db, clock);
 
         var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Username, u => u.UserId);
         int manager = users["quanly"], s1 = users["nhanvien1"], s2 = users["nhanvien2"];
@@ -87,6 +89,17 @@ public static class DemoScenarios
                 lines.Select(l => new OrderLineInput(l.Sku, l.Qty)).ToList(), c.Phone, c.Address, note));
             clock.UtcNow += TimeSpan.FromMinutes(1);
             return order.OrderId;
+        }
+
+        var purchaseSeq = (await db.PurchaseOrders.Select(o => o.ExternalCode).ToListAsync())
+            .Select(c => c.Length >= 4 && int.TryParse(c[^4..], out var n) ? n : 0).DefaultIfEmpty(0).Max();
+
+        // A purchase order from the purchasing system, placed a few days ago; the supplier is that of the first product.
+        async Task<int> NewPurchase(DateOnly expected, string? note, params (string Sku, int Qty)[] lines)
+        {
+            var order = await purchases.RecordAsync(new PurchaseOrderInput($"MH-{yymm}-{++purchaseSeq:D4}", Sup(lines[0].Sku),
+                clock.UtcNow.AddDays(-4), lines.Select(l => new PurchaseLineInput(l.Sku, l.Qty)).ToList(), expected, note));
+            return order.PurchaseOrderId;
         }
 
         async Task<int> NewIssue(int orderId, int user)
@@ -136,19 +149,21 @@ public static class DemoScenarios
 
         await Step("Phiếu nhập đang nhập kho", async () =>
         {
-            await receipts.CreateAsync(new ReceiptInput(Sup("DUA-01"), "Hàng tre đợt giữa tháng, đang dán tem và xếp kệ.",
+            var po = await NewPurchase(today, null, ("DUA-01", 60), ("DUA-02", 40));
+            await receipts.CreateAsync(new ReceiptInput(po, "Hàng tre đợt giữa tháng, đang dán tem và xếp kệ.",
             [
-                new(Pid("DUA-01"), 60, 0, null, null, null),
-                new(Pid("DUA-02"), 40, 0, null, null, null),
+                new(Pid("DUA-01"), 60, 0, null, null),
+                new(Pid("DUA-02"), 40, 0, null, null),
             ], "TA-1125-0457"), s1);
         });
 
-        await Step("Phiếu nhập chờ duyệt (có lô cách ly, lệch chứng từ)", async () =>
+        await Step("Phiếu nhập chờ duyệt (có lô cách ly, giao thiếu so với đơn mua)", async () =>
         {
-            var r = await receipts.CreateAsync(new ReceiptInput(Sup("MUO-01"), "Giao theo báo cáo đề xuất bổ sung tuần trước.",
+            var po = await NewPurchase(today, "Đặt theo báo cáo đề xuất bổ sung tuần trước.", ("MUO-01", 80), ("MUO-03", 55));
+            var r = await receipts.CreateAsync(new ReceiptInput(po, null,
             [
-                new(Pid("MUO-01"), 80, 6, null, null, "Cán muỗng bị nứt và cong vênh sau khi sấy."),
-                new(Pid("MUO-03"), 50, 0, 55, "Thiếu 5 cái so với chứng từ, nhà cung cấp hẹn giao bù đợt sau.", null),
+                new(Pid("MUO-01"), 80, 6, null, "Cán muỗng bị nứt và cong vênh sau khi sấy."),
+                new(Pid("MUO-03"), 50, 0, "Thiếu 5 cái so với đơn mua, nhà cung cấp hẹn giao bù đợt sau.", null),
             ], "PT-HD-08812"), s2);
             Tick();
             await receipts.SubmitAsync(r.ReceiptId, s2);
@@ -157,8 +172,9 @@ public static class DemoScenarios
 
         await Step("Phiếu nhập bị từ chối", async () =>
         {
-            var r = await receipts.CreateAsync(new ReceiptInput(Sup("THT-03"), null,
-                [new(Pid("THT-03"), 30, 0, null, null, null)], "ML-2611-131"), s1);
+            var po = await NewPurchase(today, null, ("THT-03", 30));
+            var r = await receipts.CreateAsync(new ReceiptInput(po, null,
+                [new(Pid("THT-03"), 30, 0, null, null)], "ML-2611-131"), s1);
             Tick();
             await receipts.SubmitAsync(r.ReceiptId, s1);
             Tick();
@@ -167,10 +183,11 @@ public static class DemoScenarios
 
         await Step("Phiếu nhập đã duyệt, lô cách ly chờ xử lý biên bản", async () =>
         {
-            var r = await receipts.CreateAsync(new ReceiptInput(Sup("THT-01"), "Hàng về sớm hơn lịch 1 ngày.",
+            var po = await NewPurchase(today, null, ("THT-01", 40), ("DUA-03", 30));
+            var r = await receipts.CreateAsync(new ReceiptInput(po, "Hàng về sớm hơn lịch 1 ngày.",
             [
-                new(Pid("THT-01"), 40, 5, null, null, "Mặt dưới thớt có đốm mốc, nghi bị ẩm khi vận chuyển."),
-                new(Pid("DUA-03"), 30, 0, null, null, null),
+                new(Pid("THT-01"), 40, 5, null, "Mặt dưới thớt có đốm mốc, nghi bị ẩm khi vận chuyển."),
+                new(Pid("DUA-03"), 30, 0, null, null),
             ], "ML-2611-138"), s2);
             Tick();
             await receipts.SubmitAsync(r.ReceiptId, s2);
@@ -181,8 +198,9 @@ public static class DemoScenarios
 
         await Step("Phiếu nhập đã duyệt, biên bản lô cách ly bị từ chối", async () =>
         {
-            var r = await receipts.CreateAsync(new ReceiptInput(Sup("KHA-02"), null,
-                [new(Pid("KHA-02"), 30, 3, null, null, "Nghi trầy xước mặt ngoài ống cắm đũa.")], "TA-1125-0462"), s1);
+            var po = await NewPurchase(today, null, ("KHA-02", 30));
+            var r = await receipts.CreateAsync(new ReceiptInput(po, null,
+                [new(Pid("KHA-02"), 30, 3, null, "Nghi trầy xước mặt ngoài ống cắm đũa.")], "TA-1125-0462"), s1);
             Tick();
             await receipts.SubmitAsync(r.ReceiptId, s1);
             Tick();
@@ -193,8 +211,9 @@ public static class DemoScenarios
 
         await Step("Lô không đạt bị khóa, đã trả nhà cung cấp (đã xử lý)", async () =>
         {
-            var r = await receipts.CreateAsync(new ReceiptInput(Sup("KHA-03"), null,
-                [new(Pid("KHA-03"), 20, 2, null, null, "Ngăn hộp bị bung keo, không sử dụng được.")], "PT-HD-08830"), s2);
+            var po = await NewPurchase(today, null, ("KHA-03", 20));
+            var r = await receipts.CreateAsync(new ReceiptInput(po, null,
+                [new(Pid("KHA-03"), 20, 2, null, "Ngăn hộp bị bung keo, không sử dụng được.")], "PT-HD-08830"), s2);
             Tick();
             await receipts.SubmitAsync(r.ReceiptId, s2);
             Tick();
@@ -211,8 +230,9 @@ public static class DemoScenarios
 
         await Step("Lô không đạt bị khóa, chờ xử lý (tiêu hủy)", async () =>
         {
-            var r = await receipts.CreateAsync(new ReceiptInput(Sup("DUA-02"), null,
-                [new(Pid("DUA-02"), 30, 4, null, null, "Đũa bị mốc đen ở đầu, nghi đóng gói khi gỗ chưa khô.")], "TA-1125-0471"), s1);
+            var po = await NewPurchase(today, null, ("DUA-02", 30));
+            var r = await receipts.CreateAsync(new ReceiptInput(po, null,
+                [new(Pid("DUA-02"), 30, 4, null, "Đũa bị mốc đen ở đầu, nghi đóng gói khi gỗ chưa khô.")], "TA-1125-0471"), s1);
             Tick();
             await receipts.SubmitAsync(r.ReceiptId, s1);
             Tick();
@@ -220,6 +240,21 @@ public static class DemoScenarios
             Tick();
             await abnormal.ApproveAsync(await ReceiptReport(r.ReceiptId), manager, handling: new(HandlingMethod.Scrap,
                 "Tiêu hủy 4 hộp đũa mốc theo quy định, chụp ảnh lưu kèm biên bản."));
+        });
+
+        // Purchase orders not delivered yet: staff make the receipt from one of them (the demo receives the first).
+        await Step("Đơn mua chờ giao", async () =>
+        {
+            await NewPurchase(today, "Bổ sung muỗng súp theo báo cáo đề xuất.", ("MUO-01", 20));
+            await NewPurchase(today.AddDays(1), null, ("THT-01", 30), ("MUO-02", 20));
+            await NewPurchase(today.AddDays(2), "Giao một chuyến, gọi trước khi đến.", ("KHA-02", 25), ("DUA-01", 50));
+        });
+
+        await Step("Đơn mua bị hủy", async () =>
+        {
+            var po = await NewPurchase(today.AddDays(3), null, ("KHA-04", 30));
+            Tick();
+            await purchases.CancelAsync(po, "Hàng chậm bán, bộ phận mua hàng hủy đơn để giảm tồn.", manager);
         });
 
         // ================= KIỂM KÊ =================

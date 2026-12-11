@@ -15,10 +15,17 @@ export interface ReceiptRow {
   productCount: number; totalQuantity: number; lotCount: number; pendingReports: number; rejectReason?: string;
   /** Số chứng từ giao hàng của nhà cung cấp. */
   deliveryNoteNo?: string;
+  /** Đơn mua hàng the receipt was made from (missing only on receipts made before purchase orders). */
+  purchaseOrderId?: number; purchaseOrderCode?: string;
 }
+/** documentQuantity: quantity ordered for the product, kept on the lot when it differs from what was received. */
 export interface LotRow {
   id: number; lotCode: string; productId: number; sku: string; productName: string; unit: string;
   quantity: number; quantityOnHand: number; status: LotStatus; documentQuantity?: number; note?: string;
+}
+/** One product of the purchase order against what the receipt took in (Đối chiếu đơn mua). received = passed + failed. */
+export interface OrderCheck {
+  productId: number; sku: string; productName: string; unit: string; ordered: number; received: number; passed: number; failed: number; note?: string;
 }
 export interface ReportRow {
   id: number; code: string; receiptDetailId: number; lotCode: string; sku: string; productName: string; unit: string;
@@ -50,23 +57,30 @@ export const reportState = (r: ReportRow): ReportState =>
 export const reportSearchFields = (r: ReportRow) =>
   [r.code, r.lotCode, r.sku, r.productName, r.receiptCode, r.supplierName, r.creatorName, r.approverName, r.handlerName];
 export const REPORT_SEARCH_PLACEHOLDER = 'Mã biên bản, lô, SKU, tên hàng, NCC, người lập / duyệt / xử lý…';
-/** revokeBlock: approved receipt whose stock is already in use, and why "Hủy duyệt" is no longer possible. */
-export interface ReceiptView { header: ReceiptRow; note?: string; lots: LotRow[]; reports: ReportRow[]; revokeBlock?: string }
+/**
+ * revokeBlock: approved receipt whose stock is already in use, and why "Hủy duyệt" is no longer possible.
+ * orderLines: each product of the purchase order with what was received; empty for receipts without an order.
+ */
+export interface ReceiptView {
+  header: ReceiptRow; note?: string; lots: LotRow[]; reports: ReportRow[]; revokeBlock?: string; orderLines: OrderCheck[];
+}
 export interface LabelSheet {
   code: string; supplierName: string; receiptDate: string;
   lots: { lotCode: string; sku: string; productName: string; unit: string; status: LotStatus; quantity: number; serials: string[] }[];
 }
 
+/** A product of the purchase order: receivedQuantity 0 = the supplier did not deliver it (no lot; say why in the receipt note). */
 export interface ReceiptLineInput {
-  productId: number | null; receivedQuantity: number | null; failedQuantity: number | null;
-  documentQuantity: number | null; note: string; defectDescription: string;
+  productId: number | null; receivedQuantity: number | null; failedQuantity: number | null; note: string; defectDescription: string;
 }
-export interface ReceiptInput { supplierId: number | null; note: string; deliveryNoteNo: string; lines: ReceiptLineInput[] }
+/** Every receipt is made from one purchase order; on edit the order stays (purchaseOrderId may be left null). */
+export interface ReceiptInput { purchaseOrderId: number | null; note: string; deliveryNoteNo: string; lines: ReceiptLineInput[] }
 
 export interface ReceiptFilter { status?: string; supplierId?: string; from?: string; to?: string }
 
-/** Search a receipt by its codes, supplier and the people involved. */
-export const receiptSearchFields = (r: ReceiptRow) => [r.code, r.deliveryNoteNo, r.supplierName, r.creatorName, r.approverName];
+/** Search a receipt by its codes (receipt, purchase order, delivery note), supplier and the people involved. */
+export const receiptSearchFields = (r: ReceiptRow) =>
+  [r.code, r.purchaseOrderCode, r.deliveryNoteNo, r.supplierName, r.creatorName, r.approverName];
 
 const qs = (f: object) => {
   const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== ''));
@@ -104,7 +118,7 @@ export const useApprovalSummary =(enabled = true) =>
 /** Every receipt or report change can move counts and stock, so refresh them together. */
 function useRefresh() {
   const qc = useQueryClient();
-  return () => ['receipts', 'receipt', 'abnormal-reports', 'approvals', 'products', 'decision', 'lot', 'lots', 'issue', 'stocktake', 'orders', 'dashboard', 'reports']
+  return () => ['receipts', 'receipt', 'purchase-orders', 'abnormal-reports', 'approvals', 'products', 'decision', 'lot', 'lots', 'issue', 'stocktake', 'orders', 'dashboard', 'reports']
     .forEach(k => qc.invalidateQueries({ queryKey: [k] }));
 }
 

@@ -13,6 +13,8 @@ import { ApprovalsPage } from '../features/manager/approvals/ApprovalsPage';
 import { ReceiptListPage } from '../features/receiving/ReceiptListPage';
 import { ReceiptDetail } from '../features/receiving/ReceiptDetail';
 import { ReceiptForm } from '../features/staff/receiving/ReceiptForm';
+import { StaffReceivingHome } from '../features/staff/receiving/StaffReceivingHome';
+import { PurchaseOrderListPage } from '../features/receiving/PurchaseOrderList';
 import { ReceiptLabelsPage } from '../features/print/ReceiptLabelsPage';
 import { ReportPrintPage } from '../features/print/ReportPrintPage';
 import { InventoryPrintPage, MovementPrintPage } from '../features/print/ReportsPrintPage';
@@ -53,9 +55,10 @@ function Home() {
 /** A screen receives the path segments after its nav key, e.g. /kho/nhap-kho/12/sua → ['12', 'sua']. */
 type Screen = (rest: string[]) => ReactNode;
 
-/** /…/nhap-kho, /…/nhap-kho/:id; staff also /moi and /:id/sua. */
+/** /…/nhap-kho, /…/nhap-kho/:id; staff also /moi?don=:orderId and /:id/sua; manager /don (đơn mua hàng). */
 const receiptScreen = (role: Role, base: string): Screen => ([first, second]) => {
-  if (!first) return <ReceiptListPage role={role} basePath={base} />;
+  if (!first) return role === 'staff' ? <StaffReceivingHome /> : <ReceiptListPage role={role} basePath={base} />;
+  if (role === 'manager' && first === 'don') return <PurchaseOrderListPage basePath={base} />;
   if (role === 'staff' && first === 'moi') return <ReceiptForm basePath={base} />;
   const id = Number(first);
   if (!Number.isInteger(id) || id <= 0) return <Navigate to={base} replace />;

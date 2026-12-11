@@ -6,7 +6,7 @@ import { fmt, fmtDateTime } from '../../app/format';
 import { useToast } from '../../app/toast';
 import { ApiError } from '../../app/api';
 import { LotStatusBadge, ReceiptStatusBadge } from '../../app/statusBadges';
-import { reportHref, useReceipt, useReceiptAction, type LotRow, type ReportRow } from '../../app/receiving';
+import { reportHref, useReceipt, useReceiptAction, type LotRow, type OrderCheck, type ReportRow } from '../../app/receiving';
 import { Code, ListError, Loading } from '../../app/ui';
 import { ReportDecision, ReportStatusCell } from '../abnormal/ReportDecision';
 
@@ -36,7 +36,7 @@ export function ReceiptDetail({ id, role, basePath }: { id: number; role: Role; 
     );
   }
   if (receipt.isError) return <ListError onRetry={() => receipt.refetch()} />;
-  const { header: h, lots, reports, note, revokeBlock } = receipt.data;
+  const { header: h, lots, reports, note, revokeBlock, orderLines } = receipt.data;
   const editable = h.status === 'receiving' || h.status === 'rejected';
   const normalQty = lots.filter(l => l.status === 'normal').reduce((s, l) => s + l.quantity, 0);
   const quarantined = lots.filter(l => l.status === 'quarantined');
@@ -66,10 +66,30 @@ export function ReceiptDetail({ id, role, basePath }: { id: number; role: Role; 
       key: 'note', header: 'Ghi chú',
       render: l => (
         <span style={{ whiteSpace: 'normal' }}>
-          {l.documentQuantity != null && <span style={{ fontWeight: 500 }}>Chứng từ: {fmt(l.documentQuantity)} {l.unit}. </span>}
+          {l.documentQuantity != null && <span style={{ fontWeight: 500 }}>{h.purchaseOrderId ? 'Đặt mua' : 'Chứng từ'}: {fmt(l.documentQuantity)} {l.unit}. </span>}
           {l.note ?? (l.documentQuantity == null && <span className="vb-muted">—</span>)}
         </span>
       ),
+    },
+  ];
+
+  const orderColumns: DataTableColumn<OrderCheck & { id: number }>[] = [
+    { key: 'product', header: 'Mặt hàng', render: l => <><Code>{l.sku}</Code> <span>{l.productName}</span></> },
+    { key: 'ordered', header: 'Đặt mua', numeric: true, width: 100, render: l => `${fmt(l.ordered)} ${l.unit}` },
+    { key: 'received', header: 'Thực nhận', numeric: true, width: 100, render: l => fmt(l.received) },
+    { key: 'passed', header: 'Đạt', numeric: true, width: 80, render: l => fmt(l.passed) },
+    { key: 'failed', header: 'Không đạt', numeric: true, width: 100, render: l => (l.failed > 0 ? <b>{fmt(l.failed)}</b> : '0') },
+    {
+      key: 'diff', header: 'Chênh lệch', numeric: true, width: 110,
+      render: l => {
+        const d = l.received - l.ordered;
+        return d === 0 ? <span style={{ color: 'var(--green-700)' }}><Icon name="check" size={14} style={{ verticalAlign: -2 }} /> Khớp</span>
+          : <b style={{ color: d < 0 ? 'var(--red-700)' : 'var(--blue-700)' }}>{d < 0 ? 'Thiếu' : 'Dư'} {fmt(Math.abs(d))}</b>;
+      },
+    },
+    {
+      key: 'note', header: 'Ghi chú',
+      render: l => <span style={{ whiteSpace: 'normal' }}>{l.received === 0 ? (note ?? 'Chưa giao') : l.note ?? <span className="vb-muted">—</span>}</span>,
     },
   ];
 
@@ -104,6 +124,7 @@ export function ReceiptDetail({ id, role, basePath }: { id: number; role: Role; 
               <ReceiptStatusBadge status={h.status} size={size} />
             </div>
             <div className="vb-muted" style={{ marginTop: 2, fontSize: touch ? 14 : undefined }}>
+              {h.purchaseOrderCode && <>Đơn mua <b>{h.purchaseOrderCode}</b> · </>}
               {h.supplierName}{h.deliveryNoteNo && <> · chứng từ <b>{h.deliveryNoteNo}</b></>} · Lập {fmtDateTime(h.receiptDate)} bởi {h.creatorName}
             </div>
           </div>
@@ -150,6 +171,18 @@ export function ReceiptDetail({ id, role, basePath }: { id: number; role: Role; 
           {note && <div><span className="vb-muted">Ghi chú phiếu: </span>{note}</div>}
         </div>
       </section>
+
+      {orderLines.length > 0 && (
+        <section className="vb-panel">
+          <div className="vb-panel__head">
+            <h3 className="vb-panel__title">Đối chiếu đơn mua <Code>{h.purchaseOrderCode}</Code></h3>
+            <span className="vb-muted" style={{ marginLeft: 'auto' }}>
+              {orderLines.every(l => l.received === l.ordered) ? 'Nhận đủ như đơn mua' : 'Có mặt hàng lệch so với đơn mua'}
+            </span>
+          </div>
+          <DataTable columns={orderColumns} rows={orderLines.map(l => ({ ...l, id: l.productId }))} density={touch ? 'default' : 'compact'} caption="Đối chiếu đơn mua" />
+        </section>
+      )}
 
       <section className="vb-panel">
         <div className="vb-panel__head">

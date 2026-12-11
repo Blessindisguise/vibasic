@@ -597,6 +597,20 @@ public static class DbSeeder
             return head + seq[head].ToString("D4");
         }
         foreach (var r in receipts.OrderBy(r => r.ReceiptDate)) r.Code = Next(CodeGenerator.Receipt, r.ReceiptDate);
+        // Every delivery came against a purchase order (đơn mua hàng) placed one lead time earlier, for what arrived.
+        var lead = Catalog.ToDictionary(p => p.Sku, p => p.Lead);
+        foreach (var r in receipts)
+        {
+            var po = new PurchaseOrder
+            {
+                Supplier = r.Supplier, OrderDate = r.ReceiptDate.AddDays(-r.Details.Max(d => lead[d.Product.SKU])),
+                ExpectedDate = VnTime.Today(r.ReceiptDate), Status = PurchaseOrderStatus.Received,
+            };
+            foreach (var g in r.Details.GroupBy(d => d.Product))
+                po.Details.Add(new PurchaseOrderDetail { Product = g.Key, Quantity = g.Select(d => d.DocumentQuantity).FirstOrDefault(q => q != null) ?? g.Sum(d => d.Quantity) });
+            r.PurchaseOrder = po;
+        }
+        foreach (var po in receipts.Select(r => r.PurchaseOrder!).OrderBy(p => p.OrderDate)) po.ExternalCode = Next("MH", po.OrderDate);
         db.GoodsReceipts.AddRange(receipts);
         foreach (var gi in issues.OrderBy(x => x.IssueDate)) gi.Code = Next(CodeGenerator.Issue, gi.IssueDate);
         foreach (var x in reports.OrderBy(x => x.CreatedAt)) x.Code = Next(CodeGenerator.Replenishment, x.CreatedAt);

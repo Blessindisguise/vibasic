@@ -13,9 +13,9 @@ Lấy trực tiếp từ DB hiện tại `(localdb)\MSSQLLocalDB` → `Vibasic` 
   - KH: kế hoạch kiểm kê; KK: phiếu kiểm kê;
   - BC: biên bản bất thường; DX: báo cáo đề xuất.
 
-Có 22 bảng, chia theo nhóm:
+Có 24 bảng, chia theo nhóm:
 - **Danh mục:** User, ProductCategory, Supplier, Product.
-- **Nhập kho:** GoodsReceipt, GoodsReceiptDetail, StockItem.
+- **Nhập kho:** PurchaseOrder★, PurchaseOrderDetail★, GoodsReceipt, GoodsReceiptDetail, StockItem.
 - **Xuất kho:** Order, OrderDetail, GoodsIssue, GoodsIssueDetail.
 - **Kiểm kê:** StocktakePlan, StocktakePlanDetail, Stocktake, StocktakeDetail, StocktakeItem★.
 - **Biên bản bất thường:** AbnormalReport, AbnormalReportItem★.
@@ -66,12 +66,47 @@ App không có thông báo trong app: mỗi việc cần làm hiện ở màn h�
 
 ## 2. Nhập kho
 
+### PurchaseOrder ★ — Đơn mua hàng (từ hệ thống mua hàng)
+Đầu vào của nhập kho, giống đơn hàng là đầu vào của xuất kho. Bộ phận mua hàng đặt hàng với nhà cung cấp rồi gửi đơn sang. Mỗi đơn mua được lập **đúng một** phiếu nhập kho.
+
+| Thuộc tính | Kiểu dữ liệu | Null | Khóa | Ý nghĩa |
+|---|---|---|---|---|
+| PurchaseOrderId | int | Không | PK | Mã đơn mua |
+| ExternalCode | nvarchar(50) | Không | UQ | Số đơn của hệ thống mua hàng (dữ liệu mẫu: MH-yymm-nnnn) |
+| SupplierId | int | Không | FK → Supplier | Nhà cung cấp được đặt hàng |
+| OrderDate | datetime2 | Không | | Ngày đặt |
+| ExpectedDate | date | Có | | Ngày giao dự kiến |
+| Status | nvarchar(20) | Không | | Chờ giao / Đang nhập / Đã nhập / Đã hủy |
+| Note | nvarchar(500) | Có | | Ghi chú của bộ phận mua hàng |
+| CancelReason | nvarchar(255) | Có | | Lý do hủy |
+| CancelledAt | datetime2 | Có | | Thời điểm hủy |
+| CancelledBy | int | Có | FK → User | Quản lý ghi nhận việc hủy |
+
+Ý nghĩa trạng thái:
+- **Chờ giao:** chưa có phiếu nhập; nhân viên lập phiếu từ đơn khi hàng về.
+- **Đang nhập:** đã có phiếu nhập nhưng phiếu chưa được duyệt (đang nhập kho, chờ duyệt hoặc bị từ chối để sửa).
+- **Đã nhập:** phiếu nhập đã duyệt. Hủy duyệt phiếu thì đơn trở về Đang nhập.
+- **Đã hủy:** bộ phận mua hàng hủy đơn trước khi giao; chỉ hủy được đơn Chờ giao.
+
+Số lượng của các đơn Chờ giao và Đang nhập được hiển thị là **hàng đang về** ở màn Đề xuất bổ sung và Cảnh báo tồn kho, để tham khảo; tồn ròng (Q8) không tính phần này.
+
+### PurchaseOrderDetail ★ — Chi tiết đơn mua
+| Thuộc tính | Kiểu dữ liệu | Null | Khóa | Ý nghĩa |
+|---|---|---|---|---|
+| PurchaseOrderDetailId | int | Không | PK | Mã dòng |
+| PurchaseOrderId | int | Không | FK → PurchaseOrder | Đơn mua chứa dòng (xóa theo đơn) |
+| ProductId | int | Không | FK → Product | Mặt hàng đặt mua; phải là hàng của nhà cung cấp trên đơn |
+| Quantity | int | Không | | Số lượng đặt mua |
+
+Mỗi mặt hàng xuất hiện một lần trong một đơn (UNIQUE PurchaseOrderId, ProductId).
+
 ### GoodsReceipt — Phiếu nhập kho
 | Thuộc tính | Kiểu dữ liệu | Null | Khóa | Ý nghĩa |
 |---|---|---|---|---|
 | ReceiptId | int | Không | PK | Mã phiếu nhập |
 | Code ★ | nvarchar(20) | Không | UQ | Số phiếu hiển thị, PN-yymm-nnnn |
-| SupplierId | int | Không | FK → Supplier | Nhà cung cấp giao hàng |
+| SupplierId | int | Không | FK → Supplier | Nhà cung cấp giao hàng (lấy theo đơn mua) |
+| PurchaseOrderId ★ | int | Có | FK → PurchaseOrder, UQ | Đơn mua của phiếu. Bắt buộc với mọi phiếu mới; một đơn chỉ có một phiếu. NULL chỉ ở phiếu lập trước khi có đơn mua |
 | ReceiptDate | datetime2 | Không | | Ngày nhập; dùng xếp thứ tự FIFO |
 | CreatedBy | int | Không | FK → User | Nhân viên lập phiếu |
 | ApprovedBy | int | Có | FK → User | Quản lý duyệt hoặc từ chối |
@@ -94,7 +129,7 @@ Mỗi dòng chi tiết là một **lô**; không có bảng Lô riêng. Hàng đ
 | Quantity | int | Không | | Số lượng thực nhận vào lô |
 | QuantityOnHand | int | Không | | Tồn hiện tại của lô. Bằng 0 cho tới khi phiếu được duyệt; giảm khi xuất hoặc kiểm kê điều chỉnh |
 | Status | nvarchar(20) | Không | | Trạng thái lô: Bình thường / Tạm cách ly / Đã khóa |
-| DocumentQuantity ★ | int | Có | | Số lượng trên chứng từ nhà cung cấp, khi khác số thực nhận |
+| DocumentQuantity ★ | int | Có | | Số lượng đặt mua của mặt hàng (theo đơn mua), chỉ lưu khi khác số thực nhận; khi đó Note ghi lý do chênh lệch |
 | Note ★ | nvarchar(255) | Có | | Ghi chú của lô |
 
 ### StockItem — Sản phẩm (từng đơn vị hàng có mã riêng)
@@ -382,11 +417,14 @@ Quản lý lập báo cáo từ các đề xuất đã chọn để gửi bên m
 
 **Danh sách phiếu nhập kho**
 ![Phiếu nhập kho](anh-giao-dien/20-ql-nhap-kho.png)
-*Bảng: GoodsReceipt, Supplier, User.*
+*Bảng: GoodsReceipt, PurchaseOrder (mã đơn mua), Supplier, User.*
+
+**Đơn mua hàng** (nút "Đơn mua hàng" ở màn Phiếu nhập kho): mọi đơn mua, trạng thái, phiếu nhập lập từ đơn; hủy đơn còn chờ giao.
+*Bảng: PurchaseOrder, PurchaseOrderDetail, GoodsReceipt.*
 
 **Chi tiết phiếu nhập**
 ![Chi tiết phiếu nhập](anh-giao-dien/21-ql-phieu-nhap.png)
-*Bảng: GoodsReceipt, GoodsReceiptDetail (lô), Product, AbnormalReport.*
+*Bảng: GoodsReceipt, GoodsReceiptDetail (lô), Product, AbnormalReport; PurchaseOrderDetail cho bảng "Đối chiếu đơn mua".*
 
 **In mã vạch lô và sản phẩm**
 ![In tem nhập kho](anh-giao-dien/22-in-tem-nhap-kho.png)
@@ -485,13 +523,13 @@ Quản lý lập báo cáo từ các đề xuất đã chọn để gửi bên m
 ![Phiếu xuất](anh-giao-dien/a2-kho-phieu-xuat.png)
 *Bảng: GoodsIssue, GoodsIssueDetail, StockItem (PickedAt).*
 
-**Danh sách phiếu nhập**
+**Nhập kho**: tab **Đơn mua chờ giao** (đơn chưa có phiếu nhập) và tab **Phiếu nhập**
 ![Nhập kho](anh-giao-dien/b0-kho-nhap-kho.png)
-*Bảng: GoodsReceipt.*
+*Bảng: PurchaseOrder, PurchaseOrderDetail, GoodsReceipt.*
 
-**Lập phiếu nhập**
+**Lập phiếu nhập theo đơn mua**
 ![Lập phiếu nhập](anh-giao-dien/b1-kho-lap-phieu-nhap.png)
-*Bảng: ghi vào GoodsReceipt, GoodsReceiptDetail, StockItem, AbnormalReport (khi có hàng không đạt).*
+*Bảng: đọc PurchaseOrder, PurchaseOrderDetail; ghi vào GoodsReceipt, GoodsReceiptDetail, StockItem, PurchaseOrder (Status), AbnormalReport (khi có hàng không đạt, lúc gửi duyệt).*
 
 **Tra cứu lô**
 ![Tra cứu lô](anh-giao-dien/c0-kho-tra-cuu-lo.png)
@@ -520,13 +558,20 @@ Các bước dưới đây được làm thật trên **bản sao** của CSDL, 
 
 ### 8.1. Nhập kho (UC_04, UC_05)
 
-**Bước 1. Nhân viên mở phiếu nhập mới**
+**Bước 0. Hệ thống mua hàng gửi đơn mua**
+- Đơn mua (nhà cung cấp, mặt hàng, số đặt, ngày giao dự kiến) vào hệ thống qua `POST /api/purchase-orders`, ở trạng thái *Chờ giao*.
+
+*Dữ liệu ghi vào:* PurchaseOrder (Status = Chờ giao), PurchaseOrderDetail.
+
+**Bước 1. Nhân viên chọn đơn mua khi hàng về**
+- Màn Nhập kho, tab **Đơn mua chờ giao**; bấm vào đơn để mở phiếu nhập theo đơn.
+
 ![](anh-giao-dien/quy-trinh/n01-lap-phieu-nhap-moi.png)
 
-**Bước 2. Điền phiếu**
-- Chọn mặt hàng thì nhà cung cấp được điền theo.
-- Nhập số thực nhận, số không đạt, số trên chứng từ.
-- Khi số liệu chênh lệch thì bắt buộc ghi chú; khi có hàng không đạt thì bắt buộc mô tả lỗi.
+**Bước 2. Đối chiếu và kiểm tra chất lượng**
+- Nhà cung cấp và các mặt hàng lấy theo đơn mua; mỗi dòng ghi số đặt mua.
+- Nhập số thực nhận và số không đạt của từng mặt hàng (nút "Nhận đủ theo đơn" điền nhanh số thực nhận bằng số đặt).
+- Số thực nhận khác số đặt mua thì bắt buộc ghi chú chênh lệch; mặt hàng chưa giao (nhận 0) thì ghi lý do ở Ghi chú phiếu; có hàng không đạt thì bắt buộc mô tả lỗi.
 
 ![](anh-giao-dien/quy-trinh/n02-lap-phieu-nhap-dien.png)
 ![](anh-giao-dien/quy-trinh/n03-lap-phieu-nhap-dien-2.png)
@@ -537,8 +582,9 @@ Các bước dưới đây được làm thật trên **bản sao** của CSDL, 
 
 ![](anh-giao-dien/quy-trinh/n04-phieu-nhap-dang-nhap-kho.png)
 *Dữ liệu ghi vào:*
-- GoodsReceipt (Status = Đang nhập kho);
-- GoodsReceiptDetail: 3 lô, LotCode, DocumentQuantity, Note;
+- GoodsReceipt (Status = Đang nhập kho, PurchaseOrderId);
+- PurchaseOrder: Status = Đang nhập;
+- GoodsReceiptDetail: 3 lô, LotCode, DocumentQuantity (số đặt mua khi khác), Note;
 - StockItem: mỗi sản phẩm một mã SerialCode, Status = Chờ nhập.
 
 **Bước 4. Xác nhận nhập kho và gửi duyệt**
@@ -562,6 +608,7 @@ Biên bản lập khi nhập kho chỉ được xử lý sau khi phiếu nhập 
 ![](anh-giao-dien/quy-trinh/q06-ql-phieu-nhap-da-duyet.png)
 *Dữ liệu:*
 - GoodsReceipt: Status = Đã duyệt, ApprovedBy, ApprovedAt;
+- PurchaseOrder: Status = Đã nhập;
 - GoodsReceiptDetail.QuantityOnHand = Quantity;
 - StockItem: Chờ nhập → Trong kho.
 

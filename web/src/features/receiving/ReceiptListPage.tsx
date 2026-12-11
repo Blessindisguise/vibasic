@@ -9,6 +9,7 @@ import { suggestFrom } from '../../app/suggest';
 import { useSuppliers } from '../../app/catalog';
 import { ReceiptStatusBadge, RECEIPT_STATUS_OPTIONS } from '../../app/statusBadges';
 import { receiptSearchFields, useReceipts, type ReceiptRow, type ReceiptStatus } from '../../app/receiving';
+import { usePurchaseOrders } from '../../app/purchasing';
 
 /** UC_06 Quản lý phiếu nhập kho: filter by date, supplier and status, open a receipt. Staff can also create one (UC_04). */
 export function ReceiptListPage({ role, basePath }: { role: 'manager' | 'staff'; basePath: string }) {
@@ -22,6 +23,7 @@ export function ReceiptListPage({ role, basePath }: { role: 'manager' | 'staff';
   const [search, setSearch] = useState('');
   const suppliers = useSuppliers();
   const all = useReceipts({ supplierId, from, to });
+  const openOrders = usePurchaseOrders('open');
   const filtered = useMemo(() => (all.data ?? []).filter(r => !status || r.status === status), [all.data, status]);
   const rows = useMemo(() => filtered.filter(r => matches(search, ...receiptSearchFields(r))), [filtered, search]);
   const count = (s: ReceiptStatus) => (all.data ?? []).filter(r => r.status === s).length;
@@ -34,6 +36,7 @@ export function ReceiptListPage({ role, basePath }: { role: 'manager' | 'staff';
 
   const columns: DataTableColumn<ReceiptRow>[] = [
     { key: 'code', header: 'Mã phiếu', width: 130, render: r => <Code>{r.code}</Code> },
+    { key: 'order', header: 'Đơn mua', width: 140, render: r => (r.purchaseOrderCode ? <Code>{r.purchaseOrderCode}</Code> : <span className="vb-muted">—</span>) },
     { key: 'receiptDate', header: 'Ngày nhập', width: 150, render: r => <span style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(r.receiptDate)}</span> },
     { key: 'supplierName', header: 'Nhà cung cấp' },
     {
@@ -60,12 +63,18 @@ export function ReceiptListPage({ role, basePath }: { role: 'manager' | 'staff';
           label="Lọc theo trạng thái" size={size} value={status} onChange={setStatus}
           options={[{ value: '', label: 'Tất cả', count: all.data?.length }, ...RECEIPT_STATUS_OPTIONS.map(o => ({ ...o, count: count(o.value) }))]}
         />
-        {role === 'staff' && <Button size="xl" icon="plus" onClick={() => nav(`${basePath}/moi`)}>Lập phiếu nhập</Button>}
+        {role === 'staff'
+          ? <Button size="xl" icon="plus" onClick={() => nav(`${basePath}?tab=don`)}>Lập phiếu nhập từ đơn mua</Button>
+          : (
+            <Button variant="secondary" icon="clipboard-list" onClick={() => nav(`${basePath}/don`)}>
+              Đơn mua hàng{openOrders.data ? ` (${openOrders.data.length} chờ giao)` : ''}
+            </Button>
+          )}
       </div>
 
       <div className="vb-row" style={{ alignItems: 'flex-end', gap: 12 }}>
         <SearchField
-          size={size} label="Tìm phiếu" placeholder="Mã phiếu, số chứng từ, NCC, người lập / duyệt…" value={search} onChange={setSearch} style={{ width: 260 }}
+          size={size} label="Tìm phiếu" placeholder="Mã phiếu, đơn mua, số chứng từ, NCC, người lập / duyệt…" value={search} onChange={setSearch} style={{ width: 280 }}
           suggestions={suggestions} onPickSuggestion={s => s.value && nav(`${basePath}/${(s.value as ReceiptRow).id}`)}
         />
         <SelectField

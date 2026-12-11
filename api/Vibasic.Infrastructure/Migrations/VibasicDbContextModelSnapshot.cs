@@ -275,6 +275,9 @@ namespace Vibasic.Infrastructure.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
+                    b.Property<int?>("PurchaseOrderId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("ReceiptDate")
                         .HasColumnType("datetime2");
 
@@ -301,6 +304,10 @@ namespace Vibasic.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("CreatedBy");
+
+                    b.HasIndex("PurchaseOrderId")
+                        .IsUnique()
+                        .HasFilter("[PurchaseOrderId] IS NOT NULL");
 
                     b.HasIndex("SupplierId");
 
@@ -567,6 +574,87 @@ namespace Vibasic.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ProductCategory", (string)null);
+                });
+
+            modelBuilder.Entity("Vibasic.Domain.PurchaseOrder", b =>
+                {
+                    b.Property<int>("PurchaseOrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PurchaseOrderId"));
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CancelledBy")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("ExpectedDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ExternalCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PurchaseOrderId");
+
+                    b.HasIndex("CancelledBy");
+
+                    b.HasIndex("ExternalCode")
+                        .IsUnique();
+
+                    b.HasIndex("SupplierId", "Status");
+
+                    b.ToTable("PurchaseOrder", (string)null);
+                });
+
+            modelBuilder.Entity("Vibasic.Domain.PurchaseOrderDetail", b =>
+                {
+                    b.Property<int>("PurchaseOrderDetailId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("PurchaseOrderDetailId"));
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PurchaseOrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("PurchaseOrderDetailId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PurchaseOrderId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("PurchaseOrderDetail", (string)null);
                 });
 
             modelBuilder.Entity("Vibasic.Domain.ReplenishmentProposal", b =>
@@ -1155,6 +1243,11 @@ namespace Vibasic.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Vibasic.Domain.PurchaseOrder", "PurchaseOrder")
+                        .WithOne("Receipt")
+                        .HasForeignKey("Vibasic.Domain.GoodsReceipt", "PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Vibasic.Domain.Supplier", "Supplier")
                         .WithMany()
                         .HasForeignKey("SupplierId")
@@ -1164,6 +1257,8 @@ namespace Vibasic.Infrastructure.Migrations
                     b.Navigation("Approver");
 
                     b.Navigation("Creator");
+
+                    b.Navigation("PurchaseOrder");
 
                     b.Navigation("Supplier");
                 });
@@ -1244,6 +1339,43 @@ namespace Vibasic.Infrastructure.Migrations
                     b.Navigation("Category");
 
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("Vibasic.Domain.PurchaseOrder", b =>
+                {
+                    b.HasOne("Vibasic.Domain.User", "Canceller")
+                        .WithMany()
+                        .HasForeignKey("CancelledBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Vibasic.Domain.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Canceller");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("Vibasic.Domain.PurchaseOrderDetail", b =>
+                {
+                    b.HasOne("Vibasic.Domain.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Vibasic.Domain.PurchaseOrder", "PurchaseOrder")
+                        .WithMany("Details")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("PurchaseOrder");
                 });
 
             modelBuilder.Entity("Vibasic.Domain.ReplenishmentProposal", b =>
@@ -1438,6 +1570,13 @@ namespace Vibasic.Infrastructure.Migrations
             modelBuilder.Entity("Vibasic.Domain.Product", b =>
                 {
                     b.Navigation("Policy");
+                });
+
+            modelBuilder.Entity("Vibasic.Domain.PurchaseOrder", b =>
+                {
+                    b.Navigation("Details");
+
+                    b.Navigation("Receipt");
                 });
 
             modelBuilder.Entity("Vibasic.Domain.ReplenishmentReport", b =>

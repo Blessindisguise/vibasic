@@ -1,5 +1,5 @@
 classDiagram
-  %% Sơ đồ lớp CSDL Vibasic: 22 bảng, sinh từ CSDL thật (SQL Server). PK khóa chính, FK khóa ngoại, "?" cho phép NULL.
+  %% Sơ đồ lớp CSDL Vibasic: 24 bảng, sinh từ CSDL thật (SQL Server). PK khóa chính, FK khóa ngoại, "?" cho phép NULL.
   class User {
     int UserId PK
     string Username
@@ -40,6 +40,25 @@ classDiagram
     string? RejectReason
     string? Note
     string? DeliveryNoteNo
+    int? PurchaseOrderId FK
+  }
+  class PurchaseOrder {
+    int PurchaseOrderId PK
+    string ExternalCode
+    int SupplierId FK
+    DateTime OrderDate
+    DateOnly? ExpectedDate
+    string Status
+    string? Note
+    string? CancelReason
+    DateTime? CancelledAt
+    int? CancelledBy FK
+  }
+  class PurchaseOrderDetail {
+    int PurchaseOrderDetailId PK
+    int PurchaseOrderId FK
+    int ProductId FK
+    int Quantity
   }
   class GoodsReceiptDetail {
     int ReceiptDetailId PK
@@ -245,6 +264,11 @@ classDiagram
   User "1" -- "0..*" GoodsReceipt : CreatedBy
   User "0..1" -- "0..*" GoodsReceipt : ApprovedBy
   GoodsReceipt "1" *-- "1..*" GoodsReceiptDetail : ReceiptId
+  PurchaseOrder "0..1" -- "0..1" GoodsReceipt : PurchaseOrderId
+  Supplier "1" -- "0..*" PurchaseOrder : SupplierId
+  User "0..1" -- "0..*" PurchaseOrder : CancelledBy
+  PurchaseOrder "1" *-- "1..*" PurchaseOrderDetail : PurchaseOrderId
+  Product "1" -- "0..*" PurchaseOrderDetail : ProductId
   Product "1" -- "0..*" GoodsReceiptDetail : ProductId
   Product "1" -- "0..1" InventoryPolicy : ProductId
   User "0..1" -- "0..*" Order : CancelledBy

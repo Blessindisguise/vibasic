@@ -15,11 +15,11 @@ import { ReportDecision } from '../../abnormal/ReportDecision';
 type Tab = 'nhap-kho' | 'kiem-ke' | 'bat-thuong';
 
 // What the search box matches, per document type.
-const receiptFields = (r: ReceiptRow) => [r.code, r.supplierName, r.creatorName, r.deliveryNoteNo];
+const receiptFields = (r: ReceiptRow) => [r.code, r.purchaseOrderCode, r.supplierName, r.creatorName, r.deliveryNoteNo];
 const reportFields = reportSearchFields;
 const NOT_FOUND = <EmptyState icon="search" title="Không tìm thấy chứng từ phù hợp" description="Thử từ khóa khác." />;
 const PLACEHOLDER: Record<Tab, string> = {
-  'nhap-kho': 'Mã phiếu, NCC, số chứng từ, người lập…',
+  'nhap-kho': 'Mã phiếu, đơn mua, NCC, số chứng từ, người lập…',
   'kiem-ke': 'Mã phiếu, kế hoạch, người kiểm…',
   'bat-thuong': REPORT_SEARCH_PLACEHOLDER,
 };
@@ -69,6 +69,7 @@ function PendingReceipts({ search }: { search: string }) {
   const nav = useNavigate();
   const columns: DataTableColumn<ReceiptRow>[] = [
     { key: 'code', header: 'Mã phiếu', width: 130, render: r => <Code>{r.code}</Code> },
+    { key: 'order', header: 'Đơn mua', width: 140, render: r => (r.purchaseOrderCode ? <Code>{r.purchaseOrderCode}</Code> : <span className="vb-muted">—</span>) },
     { key: 'submittedAt', header: 'Gửi lúc', width: 120, render: r => fmtShort(r.submittedAt) },
     { key: 'supplierName', header: 'Nhà cung cấp' },
     { key: 'creatorName', header: 'Người lập', width: 160 },

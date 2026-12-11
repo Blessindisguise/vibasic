@@ -123,6 +123,10 @@ function ReportView() {
       render: r => muted(!r.proposal, <span><b>{fmt(r.proposal?.netQuantity ?? r.basis.net)}</b><br />
         <span className="vb-muted" style={{ fontSize: 12 }}>{fmt(r.proposal?.availableQuantity ?? r.basis.available)}</span></span>),
     },
+    {
+      key: 'incoming', header: <>Đang về<br /><span className="vb-muted" style={{ fontWeight: 400 }}>đơn mua</span></>, numeric: true, width: 70,
+      render: r => (r.basis.incoming ? <span title="Theo đơn mua chưa nhập kho; không tính vào tồn ròng">{fmt(r.basis.incoming)}</span> : <span className="vb-muted">—</span>),
+    },
     { key: 'rop', header: 'ROP', numeric: true, width: 60, render: r => muted(!r.proposal, fmt(r.proposal?.ropValue ?? r.basis.rop, 1)) },
     { key: 'eoq', header: 'EOQ', numeric: true, width: 56, render: r => muted(!r.proposal, fmt(r.proposal?.eoqValue ?? r.basis.eoq)) },
     { key: 'd', header: 'd (/ngày)', numeric: true, width: 70, render: r => muted(!r.proposal, fmt(r.proposal?.avgDailyDemand ?? r.basis.avgDailyDemand, 2)) },
