@@ -5,6 +5,7 @@ using Vibasic.Api.Auth;
 using Vibasic.Domain;
 using Vibasic.Infrastructure;
 using Vibasic.Infrastructure.Abnormal;
+using Vibasic.Infrastructure.Purchasing;
 using Vibasic.Infrastructure.Receiving;
 
 namespace Vibasic.Api.Controllers;
@@ -38,15 +39,25 @@ public static class ReportQueries
 [Authorize]
 public class ReceiptsController(VibasicDbContext db, ReceiptService receipts) : ControllerBase
 {
+    /// <param name="PurchaseOrderCode">Đơn mua hàng the receipt was made from (null only on receipts made before purchase orders).</param>
     public record ReceiptRow(int Id, string Code, DateTime ReceiptDate, DateTime? SubmittedAt, int SupplierId, string SupplierName,
         int CreatedBy, string CreatorName, string? ApproverName, DateTime? ApprovedAt, ReceiptStatus Status,
-        int ProductCount, int TotalQuantity, int LotCount, int PendingReports, string? RejectReason, string? DeliveryNoteNo);
+        int ProductCount, int TotalQuantity, int LotCount, int PendingReports, string? RejectReason, string? DeliveryNoteNo,
+        int? PurchaseOrderId, string? PurchaseOrderCode);
 
+    /// <param name="DocumentQuantity">Quantity ordered for the product, kept on the lot when it differs from what was received.</param>
     public record LotRow(int Id, string LotCode, int ProductId, string Sku, string ProductName, string Unit,
         int Quantity, int QuantityOnHand, LotStatus Status, int? DocumentQuantity, string? Note);
 
+    /// <summary>One product of the purchase order against what this receipt took in (Đối chiếu đơn mua).</summary>
+    /// <param name="Received">Passed + failed; 0 when the supplier did not deliver it.</param>
+    /// <param name="Note">Ghi chú chênh lệch of the product (on its passed lot).</param>
+    public record OrderCheck(int ProductId, string Sku, string ProductName, string Unit, int Ordered, int Received, int Passed, int Failed, string? Note);
+
     /// <param name="RevokeBlock">Approved receipt whose stock is already in use: why "Hủy duyệt" is no longer possible.</param>
-    public record ReceiptView(ReceiptRow Header, string? Note, List<LotRow> Lots, List<ReportRow> Reports, string? RevokeBlock);
+    /// <param name="OrderLines">Each product of the purchase order with what was received; empty for receipts without an order.</param>
+    public record ReceiptView(ReceiptRow Header, string? Note, List<LotRow> Lots, List<ReportRow> Reports, string? RevokeBlock,
+        List<OrderCheck> OrderLines);
 
     public record LabelLot(string LotCode, string Sku, string ProductName, string Unit, LotStatus Status, int Quantity, List<string> Serials);
     public record LabelSheet(string Code, string SupplierName, DateTime ReceiptDate, List<LabelLot> Lots);
@@ -77,7 +88,23 @@ public class ReceiptsController(VibasicDbContext db, ReceiptService receipts) : 
             .ToListAsync();
         var reports = await db.AbnormalReports.Where(a => a.ReceiptDetail.ReceiptId == id).OrderBy(a => a.Code).Rows().ToListAsync();
         var block = header.Status == ReceiptStatus.Approved ? await receipts.RevokeBlockAsync(id) : null;
-        return new ReceiptView(header, note, lots, reports, block);
+        var ordered = header.PurchaseOrderId is null ? [] : await db.PurchaseOrderDetails
+            .Where(d => d.PurchaseOrderId == header.PurchaseOrderId).OrderBy(d => d.Product.SKU)
+            .Select(d => new { d.ProductId, d.Product.SKU, d.Product.ProductName, d.Product.Unit, d.Quantity })
+            .ToListAsync();
+        // The failed lot of a product is the one its receiving report was filed for; before approval lots keep the status they
+        // were made with ("Tạm cách ly"), afterwards decisions may lock or release them, so the report is what tells.
+        var failedLots = reports.Where(r => r.SourceType == AbnormalSource.Receipt).Select(r => r.ReceiptDetailId).ToHashSet();
+        bool Failed(LotRow l) => failedLots.Contains(l.Id) || header.Status != ReceiptStatus.Approved && l.Status == LotStatus.Quarantined;
+        var orderLines = ordered.Select(o =>
+        {
+            var mine = lots.Where(l => l.ProductId == o.ProductId).ToList();
+            var passedLot = mine.FirstOrDefault(l => !Failed(l));
+            var received = mine.Sum(l => l.Quantity);
+            var passed = passedLot?.Quantity ?? 0;
+            return new OrderCheck(o.ProductId, o.SKU, o.ProductName, o.Unit, o.Quantity, received, passed, received - passed, passedLot?.Note);
+        }).ToList();
+        return new ReceiptView(header, note, lots, reports, block, orderLines);
     }
 
     /// <summary>UC_04 step 8: lot and item barcodes for printing.</summary>
@@ -120,7 +147,55 @@ public class ReceiptsController(VibasicDbContext db, ReceiptService receipts) : 
         r.Approver != null ? r.Approver.FullName : null, r.ApprovedAt, r.Status,
         r.Details.Select(d => d.ProductId).Distinct().Count(), r.Details.Sum(d => d.Quantity), r.Details.Count(),
         db.AbnormalReports.Count(a => a.ReceiptDetail.ReceiptId == r.ReceiptId && a.Status == ApprovalStatus.Pending),
-        r.RejectReason, r.DeliveryNoteNo));
+        r.RejectReason, r.DeliveryNoteNo, r.PurchaseOrderId, r.PurchaseOrder != null ? r.PurchaseOrder.ExternalCode : null));
+}
+
+/// <summary>
+/// Đơn mua hàng: the input of receiving, pushed by the purchasing system (like sales orders for issuing). Staff list the
+/// orders waiting for delivery to make their receipt; the manager follows them and records a cancellation.
+/// </summary>
+[ApiController]
+[Route("api/purchase-orders")]
+[Authorize]
+public class PurchaseOrdersController(VibasicDbContext db, PurchaseOrderService orders) : ControllerBase
+{
+    public record LineRow(int ProductId, string Sku, string ProductName, string Unit, int Quantity);
+    /// <param name="ReceiptId">The receipt made from the order, once there is one.</param>
+    /// <param name="ReportCode">The replenishment report (DX-…) the order was placed from, if any.</param>
+    public record OrderRow(int Id, string Code, int SupplierId, string SupplierName, DateTime OrderDate, DateOnly? ExpectedDate,
+        PurchaseOrderStatus Status, string? Note, int TotalQuantity, List<LineRow> Lines,
+        int? ReceiptId, string? ReceiptCode, ReceiptStatus? ReceiptStatus, string? CancelReason, DateTime? CancelledAt,
+        int? ReportId, string? ReportCode);
+
+    [HttpGet]
+    public async Task<List<OrderRow>> List(PurchaseOrderStatus? status, int? supplierId)
+    {
+        var q = db.PurchaseOrders.AsQueryable();
+        if (status is not null) q = q.Where(o => o.Status == status);
+        if (supplierId is not null) q = q.Where(o => o.SupplierId == supplierId);
+        return await Rows(q.OrderByDescending(o => o.OrderDate).Take(500)).ToListAsync();
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<OrderRow>> Get(int id) =>
+        await Rows(db.PurchaseOrders.Where(o => o.PurchaseOrderId == id)).SingleOrDefaultAsync() is { } row
+            ? row : Problem(statusCode: 404, title: "Không tìm thấy đơn mua hàng.");
+
+    /// <summary>Intake point for the purchasing system. Until an integration key exists, the manager stands in for it.</summary>
+    [HttpPost, Authorize(Policy = Policies.Manager)]
+    public async Task<OrderRow> Create(PurchaseOrderInput input) => (await Get((await orders.RecordAsync(input)).PurchaseOrderId)).Value!;
+
+    [HttpPost("{id:int}/cancel"), Authorize(Policy = Policies.Manager)]
+    public async Task<OrderRow> Cancel(int id, ReasonInput input) =>
+        (await Get((await orders.CancelAsync(id, input.Reason, User.UserId())).PurchaseOrderId)).Value!;
+
+    private static IQueryable<OrderRow> Rows(IQueryable<PurchaseOrder> source) => source.Select(o => new OrderRow(
+        o.PurchaseOrderId, o.ExternalCode, o.SupplierId, o.Supplier.SupplierName, o.OrderDate, o.ExpectedDate, o.Status, o.Note,
+        o.Details.Sum(d => d.Quantity),
+        o.Details.OrderBy(d => d.Product.SKU).Select(d => new LineRow(d.ProductId, d.Product.SKU, d.Product.ProductName, d.Product.Unit, d.Quantity)).ToList(),
+        o.Receipt != null ? o.Receipt.ReceiptId : null, o.Receipt != null ? o.Receipt.Code : null,
+        o.Receipt != null ? o.Receipt.Status : null, o.CancelReason, o.CancelledAt,
+        o.ReportId, o.Report != null ? o.Report.Code : null));
 }
 
 /// <summary>UC_12 for reports raised at receiving. Listing and filing from issue/stocktake come with phases 4–5.</summary>

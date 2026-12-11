@@ -6,19 +6,28 @@ title Activity Diagram - Quy trình nhập kho
 |Hệ thống Vibasic|
 |Quản lý|
 
-|Nhân viên kho|
+|Hệ thống Vibasic|
 start
-:Tiếp nhận hàng hóa và chứng từ giao hàng;
-:Kiểm tra số lượng và chất lượng;
+:Tiếp nhận đơn mua hàng từ hệ thống mua hàng
+(nhà cung cấp, mặt hàng, số đặt, ngày giao dự kiến),
+đơn ở trạng thái "Chờ giao";
 
-repeat :Lập phiếu nhập kho: chọn nhà cung cấp, số chứng từ\ngiao hàng. Mỗi mặt hàng nhập số thực nhận,\nsố không đạt và mô tả lỗi;
+|Nhân viên kho|
+:Tiếp nhận hàng hóa và chứng từ giao hàng;
+:Chọn đơn mua tương ứng ở tab "Đơn mua chờ giao";
+:Đối chiếu số lượng thực nhận với số đặt mua,
+kiểm tra chất lượng;
+
+repeat :Lập phiếu nhập kho theo đơn: số chứng từ giao hàng,\nmỗi mặt hàng của đơn nhập số thực nhận, số không đạt,\nmô tả lỗi, ghi chú khi lệch số đặt;
   |Hệ thống Vibasic|
   :Kiểm tra dữ liệu phiếu nhập
-  (mặt hàng thuộc nhà cung cấp, số lượng);
+  (đơn còn "Chờ giao", chỉ mặt hàng của đơn,
+  lệch số đặt hoặc chưa giao phải có ghi chú);
 backward :Báo lỗi theo từng ô;
 repeat while (Dữ liệu hợp lệ?) is (Không) not (Có)
 
-:Lưu phiếu "Đang nhập kho";
+:Lưu phiếu "Đang nhập kho" gắn với đơn mua,
+đơn mua chuyển "Đang nhập";
 :Tạo lô "Bình thường" cho phần đạt
 và lô "Tạm cách ly" cho phần không đạt;
 :Cấp mã lô và mã định danh từng sản phẩm
@@ -57,7 +66,8 @@ repeat :Xác nhận nhập kho và gửi duyệt;
 repeat while (Phiếu bị từ chối?) is (Có) not (Không)
 
 |Hệ thống Vibasic|
-:Phiếu chuyển "Đã duyệt", ghi người duyệt;
+:Phiếu chuyển "Đã duyệt", ghi người duyệt,
+đơn mua chuyển "Đã nhập";
 :Ghi nhận tồn của mọi lô trong phiếu,
 sản phẩm chuyển "Trong kho"
 (lô "Tạm cách ly" chưa tính vào tồn khả dụng);
@@ -69,7 +79,7 @@ note right
   chưa vào kiểm kê, biên bản chưa có người nhận xử lý.
   Khi đó tồn của phiếu được gỡ, phiếu và biên bản
   về "Chờ duyệt", lô không đạt về "Tạm cách ly",
-  hệ thống kiểm tra lại ROP.
+  đơn mua về "Đang nhập", hệ thống kiểm tra lại ROP.
 end note
 
 if (Phiếu có lô không đạt?) then (Có)

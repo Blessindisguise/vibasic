@@ -11,6 +11,7 @@ using Vibasic.Infrastructure;
 using Vibasic.Infrastructure.Catalog;
 using Vibasic.Infrastructure.Decision;
 using Vibasic.Infrastructure.Issuing;
+using Vibasic.Infrastructure.Purchasing;
 using Vibasic.Infrastructure.Receiving;
 using Vibasic.Infrastructure.Seed;
 
@@ -200,7 +201,8 @@ public class DecisionTests
         var p = c.P(sku);
         var need = (int)Math.Ceiling(p.Policy!.CurrentROP!.Value) - await c.Net(sku) + 10;
 
-        var r = await c.Receipts.CreateAsync(new ReceiptInput(p.SupplierId, null, [new(p.ProductId, need, 0, null, null, null)]), c.Staff);
+        var order = await TestStock.PurchaseAsync(c.Db, c.Clock, (p, need));
+        var r = await c.Receipts.CreateAsync(new ReceiptInput(order, null, [new(p.ProductId, need, 0, null, null)]), c.Staff);
         await c.Receipts.SubmitAsync(r.ReceiptId, c.Staff);
         var alert = c.OpenAlert(sku);
         Assert.NotNull(alert); // nothing changes before approval
@@ -372,5 +374,83 @@ public class DecisionTests
         await c.Replenish.RecalculateAsync();
         Assert.DoesNotContain(c.Db.ReplenishmentProposals, r => r.ProductId == a.ProductId && r.Status == ProposalStatus.Pending);
         Assert.DoesNotContain(c.Db.ReplenishmentProposals, r => r.ProductId == b.ProductId && r.Status == ProposalStatus.Pending);
+    }
+
+    [Fact]
+    public async Task Goods_on_order_are_shown_as_incoming_but_not_counted_in_net_stock()
+    {
+        await using var c = await Setup();
+        var p = c.P("THT-02");
+        async Task<Basis> Current() => (await c.Controller().Overview()).Single(r => r.Basis.ProductId == p.ProductId).Basis;
+        var before = await Current(); // the seed may already have goods on the way
+
+        var order = await TestStock.PurchaseAsync(c.Db, c.Clock, (p, 40));
+        var open = await Current();
+        Assert.Equal(before.Incoming + 40, open.Incoming);
+        Assert.Equal(before.Net, open.Net); // Q8 unchanged
+
+        var r = await c.Receipts.CreateAsync(new ReceiptInput(order, null, [new(p.ProductId, 40, 0, null, null)]), c.Staff);
+        Assert.Equal(before.Incoming + 40, (await Current()).Incoming); // arrived, not in stock until approved
+        await c.Receipts.SubmitAsync(r.ReceiptId, c.Staff);
+        await c.Receipts.ApproveAsync(r.ReceiptId, c.Manager);
+        var received = await Current();
+        Assert.Equal(before.Incoming, received.Incoming);
+        Assert.Equal(before.Net + 40, received.Net);
+    }
+
+    [Fact]
+    public async Task A_report_shows_what_purchasing_ordered_and_received_for_each_proposal()
+    {
+        await using var c = await Setup();
+        await c.Replenish.RecalculateAsync();
+        var pending = c.Db.ReplenishmentProposals.Include(r => r.Product).Where(r => r.Status == ProposalStatus.Pending).ToList();
+        // A supplier with pending proposals and another product not proposed (purchasing adds it to the same order).
+        var group = pending.GroupBy(r => r.Product.SupplierId).First(g => c.Db.Products.Count(p => p.SupplierId == g.Key) > g.Count());
+        var report = await c.Report([.. group.Select(r => r.ProposalId)]);
+        var first = group.OrderBy(r => r.Product.SKU).First();
+        var proposed = group.Select(r => r.ProductId).ToList();
+        var extra = c.Db.Products.First(p => p.SupplierId == group.Key && !proposed.Contains(p.ProductId));
+        var purchases = new PurchaseOrderService(c.Db, c.Clock);
+
+        // The report code is checked: it must exist, propose something of the supplier, and come before the order.
+        var other = c.Db.Products.First(p => p.SupplierId != group.Key);
+        var e = await Assert.ThrowsAsync<ValidationException>(() => purchases.RecordAsync(new PurchaseOrderInput("MH-R-0", group.Key, null,
+            [new(first.Product.SKU, 1)], ReportCode: "DX-0000-0000")));
+        Assert.True(e.Errors.ContainsKey("reportCode"));
+        e = await Assert.ThrowsAsync<ValidationException>(() => purchases.RecordAsync(new PurchaseOrderInput("MH-R-0", other.SupplierId, null,
+            [new(other.SKU, 1)], ReportCode: report.Code)));
+        Assert.True(e.Errors.ContainsKey("reportCode"));
+        e = await Assert.ThrowsAsync<ValidationException>(() => purchases.RecordAsync(new PurchaseOrderInput("MH-R-0", group.Key, Now.AddDays(-1),
+            [new(first.Product.SKU, 1)], ReportCode: report.Code)));
+        Assert.True(e.Errors.ContainsKey("reportCode"));
+
+        var order = await purchases.RecordAsync(new PurchaseOrderInput("MH-R-1", group.Key, null,
+            [new(first.Product.SKU, first.ProposedQuantity + 5), new(extra.SKU, 10)], ReportCode: report.Code.ToLower()));
+        Assert.Equal(report.ReportId, order.ReportId);
+
+        async Task<DecisionController.ReportFollowUp> FollowUp() => (await c.Controller().FollowUp(report.ReportId)).Value!;
+        var f = await FollowUp();
+        var line = f.Lines.Single(l => l.ProductId == first.ProductId);
+        Assert.Equal((first.ProposedQuantity, first.ProposedQuantity + 5, 0, DecisionController.FollowUpState.Ordered),
+            (line.Proposed!.Value, line.Ordered, line.Received, line.State));
+        Assert.Equal(0, line.DaysToOrder);
+        Assert.All(f.Lines.Where(l => l.ProductId != first.ProductId && l.Proposed != null), l => Assert.Equal(DecisionController.FollowUpState.NotOrdered, l.State));
+        var added = f.Lines.Single(l => l.ProductId == extra.ProductId);
+        Assert.Null(added.Proposed); // ordered on its own, not proposed
+        Assert.Equal(group.Count() + 1, f.Lines.Count);
+
+        var r = await c.Receipts.CreateAsync(new ReceiptInput(order.PurchaseOrderId, null,
+            [new(first.ProductId, first.ProposedQuantity + 5, 0, null, null), new(extra.ProductId, 10, 0, null, null)]), c.Staff);
+        Assert.Equal(DecisionController.FollowUpState.Receiving, (await FollowUp()).Lines.Single(l => l.ProductId == first.ProductId).State);
+        await c.Receipts.SubmitAsync(r.ReceiptId, c.Staff);
+        await c.Receipts.ApproveAsync(r.ReceiptId, c.Manager);
+
+        f = await FollowUp();
+        line = f.Lines.Single(l => l.ProductId == first.ProductId);
+        Assert.Equal((first.ProposedQuantity + 5, DecisionController.FollowUpState.Received), (line.Received, line.State));
+        Assert.NotNull(line.DaysToArrive);
+        Assert.Equal((1, 1), (f.Header.OrderedCount, f.Header.ReceivedCount)); // only proposals count, not the product added
+        var listed = (await c.Controller().Reports()).Single(x => x.Id == report.ReportId);
+        Assert.Equal((1, 1), (listed.OrderedCount, listed.ReceivedCount));
     }
 }

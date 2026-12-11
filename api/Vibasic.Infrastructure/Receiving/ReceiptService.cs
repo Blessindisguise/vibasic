@@ -3,18 +3,21 @@ using Vibasic.Domain;
 
 namespace Vibasic.Infrastructure.Receiving;
 
-/// <param name="ReceivedQuantity">Số lượng thực nhận (đạt + không đạt).</param>
+/// <param name="ProductId">A product of the purchase order.</param>
+/// <param name="ReceivedQuantity">Số lượng thực nhận (đạt + không đạt); 0 = the supplier did not deliver this product (no lot).</param>
 /// <param name="FailedQuantity">Số lượng không đạt kiểm định; becomes a separate "Tạm cách ly" lot.</param>
-/// <param name="DocumentQuantity">Số lượng trên chứng từ giao hàng, when it differs from what was received (UC_04 4.1).</param>
-/// <param name="Note">Ghi chú chênh lệch so với chứng từ.</param>
+/// <param name="Note">Ghi chú chênh lệch, required when what was received differs from what was ordered (UC_04 4.1).</param>
 /// <param name="DefectDescription">Mô tả lỗi; becomes the abnormal report of the quarantined lot at submission (UC_05 step 3).</param>
-public record ReceiptLineInput(int? ProductId, int? ReceivedQuantity, int? FailedQuantity, int? DocumentQuantity, string? Note, string? DefectDescription);
+public record ReceiptLineInput(int? ProductId, int? ReceivedQuantity, int? FailedQuantity, string? Note, string? DefectDescription);
+/// <param name="PurchaseOrderId">Đơn mua hàng the goods were delivered for: every receipt is made from one, and only one receipt per order.</param>
 /// <param name="DeliveryNoteNo">Số chứng từ giao hàng của nhà cung cấp (N2).</param>
-public record ReceiptInput(int? SupplierId, string? Note, List<ReceiptLineInput>? Lines, string? DeliveryNoteNo = null);
+public record ReceiptInput(int? PurchaseOrderId, string? Note, List<ReceiptLineInput>? Lines, string? DeliveryNoteNo = null);
 
 /// <summary>
 /// Goods receipt workflow: UC_04 (lập phiếu, tạo lô và mã định danh), UC_05 (xác nhận, gửi duyệt) and the receipt half of UC_10.
 /// <list type="bullet">
+/// <item>Made from a purchase order: supplier and products come from it, staff check what arrived against what was ordered.
+/// The order goes Chờ giao → Đang nhập (receipt made) → Đã nhập (receipt approved).</item>
 /// <item>Đang nhập kho → (submit) Chờ duyệt → (approve) Đã duyệt | (reject) Từ chối → (edit, submit) Chờ duyệt.</item>
 /// <item>Per product, passed goods form a "Bình thường" lot and failed goods a "Tạm cách ly" lot on the same receipt.</item>
 /// <item>Lots hold no stock (QuantityOnHand = 0, items "Chờ nhập") until the receipt is approved.</item>
@@ -32,30 +35,41 @@ public class ReceiptService(VibasicDbContext db, CodeGenerator codes, IClock clo
 
     public async Task<GoodsReceipt> CreateAsync(ReceiptInput input, int userId)
     {
-        var (supplierId, note, deliveryNote, lines) = await ValidateAsync(input);
+        if (input.PurchaseOrderId is null)
+            throw new ValidationException(new Dictionary<string, string> { ["purchaseOrderId"] = "Chọn đơn mua hàng cần nhập kho." });
+        var order = await LoadOrderAsync(input.PurchaseOrderId.Value);
+        if (order.Status == PurchaseOrderStatus.Cancelled)
+            throw new RuleException($"Đơn mua {order.ExternalCode} đã hủy, không nhập kho theo đơn này được.");
+        if (order.Status != PurchaseOrderStatus.Open)
+            throw new RuleException($"Đơn mua {order.ExternalCode} đã có phiếu nhập {order.Receipt?.Code}. Mỗi đơn mua chỉ lập một phiếu nhập.");
+        var (note, deliveryNote, lines) = ValidateLines(input, order);
         var now = clock.UtcNow;
         var receipt = new GoodsReceipt
         {
-            Code = await codes.NextDocumentAsync(CodeGenerator.Receipt, now), SupplierId = supplierId, ReceiptDate = now,
-            CreatedBy = userId, Status = ReceiptStatus.Receiving, Note = note, DeliveryNoteNo = deliveryNote,
+            Code = await codes.NextDocumentAsync(CodeGenerator.Receipt, now), SupplierId = order.SupplierId, ReceiptDate = now,
+            CreatedBy = userId, Status = ReceiptStatus.Receiving, Note = note, DeliveryNoteNo = deliveryNote, PurchaseOrder = order,
         };
         foreach (var line in lines) await AddLotsAsync(receipt, line, now);
+        order.Status = PurchaseOrderStatus.Receiving;
         db.GoodsReceipts.Add(receipt);
         await db.SaveChangesAsync();
         return receipt;
     }
 
     /// <summary>
-    /// Edit while "Đang nhập kho" or after "Từ chối" (UC_05 5.1). A product whose passed/failed quantities are unchanged keeps its
-    /// lots and printed codes; otherwise its lots are replaced and new labels must be printed.
+    /// Edit while "Đang nhập kho" or after "Từ chối" (UC_05 5.1), against the same purchase order. A product whose passed/failed
+    /// quantities are unchanged keeps its lots and printed codes; otherwise its lots are replaced and new labels must be printed.
     /// </summary>
     public async Task<GoodsReceipt> UpdateAsync(int id, ReceiptInput input)
     {
         var receipt = await LoadAsync(id);
         EnsureEditable(receipt);
-        var (supplierId, note, deliveryNote, lines) = await ValidateAsync(input);
+        if (receipt.PurchaseOrderId is null)
+            throw new RuleException($"Phiếu {receipt.Code} lập trước khi có đơn mua hàng nên không sửa được. Lập phiếu mới từ đơn mua.");
+        if (input.PurchaseOrderId is not null && input.PurchaseOrderId != receipt.PurchaseOrderId)
+            throw new RuleException($"Phiếu {receipt.Code} lập theo đơn mua {receipt.PurchaseOrder!.ExternalCode}, không đổi sang đơn khác được.");
+        var (note, deliveryNote, lines) = ValidateLines(input, await LoadOrderAsync(receipt.PurchaseOrderId.Value));
         var now = clock.UtcNow;
-        receipt.SupplierId = supplierId;
         receipt.Note = note;
         receipt.DeliveryNoteNo = deliveryNote;
 
@@ -133,6 +147,7 @@ public class ReceiptService(VibasicDbContext db, CodeGenerator codes, IClock clo
         receipt.Status = ReceiptStatus.Approved;
         receipt.ApprovedBy = managerId;
         receipt.ApprovedAt = clock.UtcNow;
+        if (receipt.PurchaseOrder is not null) receipt.PurchaseOrder.Status = PurchaseOrderStatus.Received;
         await db.SaveChangesAsync();
         await replenish.CheckAsync(receipt.Details.Select(d => d.ProductId));
         return receipt;
@@ -187,6 +202,7 @@ public class ReceiptService(VibasicDbContext db, CodeGenerator codes, IClock clo
         receipt.Status = ReceiptStatus.Pending;
         receipt.ApprovedBy = null;
         receipt.ApprovedAt = null;
+        if (receipt.PurchaseOrder is not null) receipt.PurchaseOrder.Status = PurchaseOrderStatus.Receiving;
         await db.SaveChangesAsync();
         await replenish.CheckAsync(receipt.Details.Select(d => d.ProductId));
         return receipt;
@@ -240,6 +256,7 @@ public class ReceiptService(VibasicDbContext db, CodeGenerator codes, IClock clo
         await db.GoodsReceipts
             .Include(r => r.Details).ThenInclude(d => d.Items)
             .Include(r => r.Details).ThenInclude(d => d.Product)
+            .Include(r => r.PurchaseOrder)
             .SingleOrDefaultAsync(r => r.ReceiptId == id)
         ?? throw new NotFoundException("Không tìm thấy phiếu nhập.");
 
@@ -255,22 +272,28 @@ public class ReceiptService(VibasicDbContext db, CodeGenerator codes, IClock clo
             throw new RuleException($"Phiếu {r.Code} đang ở trạng thái “{Labels<ReceiptStatus>.ToLabel(r.Status)}”, không còn chờ duyệt.");
     }
 
-    private async Task<(int supplierId, string? note, string? deliveryNote, List<Line> lines)> ValidateAsync(ReceiptInput input)
+    private async Task<PurchaseOrder> LoadOrderAsync(int id) =>
+        await db.PurchaseOrders
+            .Include(o => o.Details).ThenInclude(d => d.Product)
+            .Include(o => o.Receipt)
+            .SingleOrDefaultAsync(o => o.PurchaseOrderId == id)
+        ?? throw new NotFoundException("Không tìm thấy đơn mua hàng.");
+
+    /// <summary>
+    /// The receipt lines checked against the purchase order (UC_04 4.1): only its products, each once; what was received may
+    /// differ from what was ordered, but the difference must be explained — per line, or in the receipt note for a product not
+    /// delivered at all (left out, or received 0). Lines received 0 make no lot.
+    /// </summary>
+    private static (string? note, string? deliveryNote, List<Line> lines) ValidateLines(ReceiptInput input, PurchaseOrder order)
     {
         var v = new Validator();
         var note = Catalog.CatalogService.Clean(input.Note);
         var deliveryNote = Catalog.CatalogService.Clean(input.DeliveryNoteNo);
         v.Check(deliveryNote is null || deliveryNote.Length <= 50, "deliveryNoteNo", "Số chứng từ tối đa 50 ký tự.");
-        v.Check(input.SupplierId is not null, "supplierId", "Chọn nhà cung cấp.");
-        if (input.SupplierId is not null && !await db.Suppliers.AnyAsync(s => s.SupplierId == input.SupplierId))
-            v.Check(false, "supplierId", "Nhà cung cấp không còn trong danh mục.");
         v.Check(note is null || note.Length <= 255, "note", "Ghi chú tối đa 255 ký tự.");
 
         var raw = input.Lines ?? [];
-        v.Check(raw.Count > 0, "lines", "Thêm ít nhất một mặt hàng.");
-        var ids = raw.Where(l => l.ProductId is not null).Select(l => l.ProductId!.Value).Distinct().ToList();
-        var products = await db.Products.Where(p => ids.Contains(p.ProductId)).ToDictionaryAsync(p => p.ProductId);
-
+        var ordered = order.Details.ToDictionary(d => d.ProductId);
         var lines = new List<Line>();
         var seen = new HashSet<int>();
         for (var i = 0; i < raw.Count; i++)
@@ -281,30 +304,32 @@ public class ReceiptService(VibasicDbContext db, CodeGenerator codes, IClock clo
             var failed = l.FailedQuantity ?? 0;
             var lineNote = Catalog.CatalogService.Clean(l.Note);
             var defect = Catalog.CatalogService.Clean(l.DefectDescription);
-            products.TryGetValue(l.ProductId ?? 0, out var product);
+            ordered.TryGetValue(l.ProductId ?? 0, out var od);
 
             v.Check(l.ProductId is not null, key + "productId", "Chọn mặt hàng.")
-             .Check(l.ProductId is null || product is not null, key + "productId", "Mặt hàng không còn trong danh mục.")
-             .Check(product is null || input.SupplierId is null || product.SupplierId == input.SupplierId, key + "productId",
-                 "Mặt hàng này không do nhà cung cấp đã chọn cung cấp.")
-             .Check(product is null || seen.Add(product.ProductId), key + "productId", "Mặt hàng này đã có ở dòng trên. Gộp số lượng vào một dòng.")
-             .Check(received is >= 1 and <= MaxLineQuantity, key + "receivedQuantity", "Số thực nhận từ 1 đến 2.000.")
+             .Check(l.ProductId is null || od is not null, key + "productId", $"Mặt hàng này không có trong đơn mua {order.ExternalCode}.")
+             .Check(od is null || seen.Add(od.ProductId), key + "productId", "Mặt hàng này đã có ở dòng trên. Gộp số lượng vào một dòng.")
+             .Check(received is >= 0 and <= MaxLineQuantity, key + "receivedQuantity", "Số thực nhận từ 0 đến 2.000 (0 nếu nhà cung cấp chưa giao).")
              .Check(failed >= 0 && (received is null || failed <= received), key + "failedQuantity", "Số không đạt từ 0 đến số thực nhận.")
-             .Check(l.DocumentQuantity is null or >= 0 and <= 1_000_000, key + "documentQuantity", "Số trên chứng từ không hợp lệ.")
              .Check(failed == 0 || defect is { Length: >= MinReasonLength }, key + "defectDescription",
                  $"Mô tả lỗi của hàng không đạt (tối thiểu {MinReasonLength} ký tự) để lập biên bản bất thường.")
              .Check(defect is null || defect.Length <= 500, key + "defectDescription", "Mô tả lỗi tối đa 500 ký tự.")
              .Check(lineNote is null || lineNote.Length <= 255, key + "note", "Ghi chú tối đa 255 ký tự.");
-            // UC_04 4.1: a difference from the delivery note must be explained. With nothing passed, the defect description covers it.
+            // A difference from the order must be explained. With nothing passed the defect description covers it; with nothing
+            // received, the receipt note does (checked below).
             var passed = (received ?? 0) - failed;
-            v.Check(l.DocumentQuantity is null || l.DocumentQuantity == received || passed <= 0 || lineNote is not null,
-                key + "note", "Số thực nhận khác chứng từ: ghi chú chênh lệch (thiếu hay dư, lý do).");
+            v.Check(od is null || received is null or 0 || received == od.Quantity || passed <= 0 || lineNote is not null,
+                key + "note", $"Số thực nhận khác số đặt mua ({od?.Quantity}): ghi chú chênh lệch (thiếu hay dư, lý do).");
 
-            if (product is not null && received is not null)
-                lines.Add(new Line(product, passed, failed, l.DocumentQuantity == received ? null : l.DocumentQuantity, lineNote, defect));
+            if (od is not null && received is > 0)
+                lines.Add(new Line(od.Product, passed, failed, received == od.Quantity ? null : od.Quantity, lineNote, defect));
         }
+        v.Check(lines.Count > 0, "lines", "Nhập số thực nhận cho ít nhất một mặt hàng của đơn mua.");
+        var missing = order.Details.Where(d => lines.All(x => x.Product.ProductId != d.ProductId)).Select(d => d.Product.SKU).ToList();
+        v.Check(missing.Count == 0 || lines.Count == 0 || note is not null, "note",
+            $"Chưa nhận {string.Join(", ", missing)} của đơn mua: ghi lý do ở Ghi chú phiếu.");
         v.ThrowIfAny();
-        return (input.SupplierId!.Value, note, deliveryNote, lines);
+        return (note, deliveryNote, lines);
     }
 
     private async Task AddLotsAsync(GoodsReceipt receipt, Line line, DateTime now)

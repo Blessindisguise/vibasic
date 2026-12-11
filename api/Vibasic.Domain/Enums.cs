@@ -75,6 +75,19 @@ public enum ReceiptStatus
     [Label("Từ chối")] Rejected,
 }
 
+/// <summary>A purchase order from the purchasing system; exactly one goods receipt is made from it. // + ext</summary>
+public enum PurchaseOrderStatus
+{
+    /// <summary>Ordered, not delivered yet: staff can make the receipt from it.</summary>
+    [Label("Chờ giao")] Open,
+    /// <summary>Its receipt exists and is not approved yet (being received, pending, or rejected for editing).</summary>
+    [Label("Đang nhập")] Receiving,
+    /// <summary>Its receipt is approved: the goods are in stock.</summary>
+    [Label("Đã nhập")] Received,
+    /// <summary>Cancelled before delivery (the manager, for the purchasing system), with a reason.</summary>
+    [Label("Đã hủy")] Cancelled,
+}
+
 public enum OrderStatus
 {
     [Label("Chưa xuất")] Open,

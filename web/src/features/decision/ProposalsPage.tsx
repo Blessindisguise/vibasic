@@ -15,6 +15,7 @@ import {
   type Priority, type ProposalRow, type ProposalStatus, type ReportListRow, type ReportRow,
 } from '../../app/decision';
 import { BasisBlock, EoqFormula, NetFormula, QuantityFormula, RopFormula, SsFormula } from './BasisText';
+import { ReportFollowUpDialog } from './ReportFollowUp';
 
 /** A report line on screen: a pending proposal or a "Theo dõi" product (no proposal, cannot be selected). */
 type Line = ReportRow & { id: string | number; supplierName: string };
@@ -123,6 +124,10 @@ function ReportView() {
       render: r => muted(!r.proposal, <span><b>{fmt(r.proposal?.netQuantity ?? r.basis.net)}</b><br />
         <span className="vb-muted" style={{ fontSize: 12 }}>{fmt(r.proposal?.availableQuantity ?? r.basis.available)}</span></span>),
     },
+    {
+      key: 'incoming', header: <>Đang về<br /><span className="vb-muted" style={{ fontWeight: 400 }}>đơn mua</span></>, numeric: true, width: 70,
+      render: r => (r.basis.incoming ? <span title="Theo đơn mua chưa nhập kho; không tính vào tồn ròng">{fmt(r.basis.incoming)}</span> : <span className="vb-muted">—</span>),
+    },
     { key: 'rop', header: 'ROP', numeric: true, width: 60, render: r => muted(!r.proposal, fmt(r.proposal?.ropValue ?? r.basis.rop, 1)) },
     { key: 'eoq', header: 'EOQ', numeric: true, width: 56, render: r => muted(!r.proposal, fmt(r.proposal?.eoqValue ?? r.basis.eoq)) },
     { key: 'd', header: 'd (/ngày)', numeric: true, width: 70, render: r => muted(!r.proposal, fmt(r.proposal?.avgDailyDemand ?? r.basis.avgDailyDemand, 2)) },
@@ -222,6 +227,7 @@ export function ReplenishmentReportsPage() {
   const reports = useReports();
   const nav = useNavigate();
   const [search, setSearch] = useState('');
+  const [open, setOpen] = useState<ReportListRow | null>(null);
   const rows = (reports.data ?? []).filter(r => matches(search, r.code, r.creatorName));
   const columns: DataTableColumn<ReportListRow>[] = [
     { key: 'code', header: 'Mã báo cáo', width: 150, render: r => <Code>{r.code}</Code> },
@@ -230,6 +236,15 @@ export function ReplenishmentReportsPage() {
     { key: 'proposals', header: 'Đề xuất', numeric: true, width: 90, render: r => fmt(r.proposalCount) },
     { key: 'suppliers', header: 'Nhà cung cấp', numeric: true, width: 110, render: r => fmt(r.supplierCount) },
     { key: 'total', header: 'Tổng số lượng', numeric: true, width: 120, render: r => fmt(r.totalQuantity) },
+    {
+      key: 'follow', header: 'Thực hiện (mua hàng)', width: 200,
+      render: r => (
+        <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+          <span style={{ color: r.orderedCount === 0 ? 'var(--text-secondary)' : undefined }}>Đã đặt <b>{fmt(r.orderedCount)}</b>/{fmt(r.proposalCount)}</span>
+          <span className="vb-muted"> · đã nhận {fmt(r.receivedCount)}</span>
+        </span>
+      ),
+    },
     {
       key: 'print', header: '', width: 100, align: 'right',
       render: r => <Button size="sm" variant="secondary" icon="printer" onClick={e => { e.stopPropagation(); openPrint(reportPath(r.id)); }}>In lại</Button>,
@@ -243,9 +258,13 @@ export function ReplenishmentReportsPage() {
       <h2 className="vb-panel__title" style={{ fontSize: 18, margin: 0 }}>Báo cáo đề xuất</h2>
       <FilterBar search={search} onSearchChange={setSearch} searchPlaceholder="Tìm theo mã báo cáo, người lập…" resultCount={reports.data ? rows.length : undefined} />
       {reports.isPending ? <Loading /> : reports.isError ? <ListError onRetry={() => reports.refetch()} /> : (
-        <DataTable columns={columns} rows={rows} onRowClick={r => openPrint(reportPath(r.id))} maxHeight="calc(100dvh - 300px)" caption="Báo cáo đề xuất"
+        <DataTable columns={columns} rows={rows} onRowClick={setOpen} maxHeight="calc(100dvh - 300px)" caption="Báo cáo đề xuất"
           empty={<EmptyState icon="file-text" title="Chưa có báo cáo" />} />
       )}
+      <div className="vb-muted" style={{ fontSize: 13 }}>
+        Bấm vào một báo cáo để xem bộ phận mua hàng đã đặt, đã nhận những gì so với đề xuất (theo đơn mua ghi mã báo cáo).
+      </div>
+      {open && <ReportFollowUpDialog report={open} onClose={() => setOpen(null)} onPrint={() => openPrint(reportPath(open.id))} />}
     </div>
   );
 }

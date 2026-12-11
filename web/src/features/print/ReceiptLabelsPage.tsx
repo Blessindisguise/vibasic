@@ -27,7 +27,10 @@ function Barcode({ value, height, width = 1.6, fontSize = 13 }: { value: string;
   return <svg ref={ref} role="img" aria-label={`Mã vạch ${value}`} style={{ display: 'block' }} />;
 }
 
-/** UC_04 step 8: one large label per lot, then one small label per item. Print from the browser (A4, 3 labels per row). */
+/**
+ * UC_04 step 8: one large label per lot (lot code, product, quantity, receipt), then one small label per item with only the
+ * item's code (barcode and the code under it). Print from the browser (A4, 3 labels per row).
+ */
 export function ReceiptLabelsPage() {
   const id = Number(useParams().id);
   const sheet = useLabels(id);
@@ -64,10 +67,10 @@ export function ReceiptLabelsPage() {
             <Barcode value={lot.lotCode} height={64} width={2.2} fontSize={15} />
           </div>
           <div className="vb-print__items">
+            {/* Item labels carry the item's own code only; the lot and product are looked up from it when scanned. */}
             {lot.serials.map(serial => (
               <div key={serial} className="vb-label">
-                <div style={{ font: '600 11px/14px var(--font-sans)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{lot.sku} · {lot.lotCode}</div>
-                <Barcode value={serial} height={34} width={1.2} fontSize={11} />
+                <Barcode value={serial} height={40} width={1.2} fontSize={11} />
               </div>
             ))}
           </div>

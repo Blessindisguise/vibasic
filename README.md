@@ -20,7 +20,8 @@ Có hai vai trò, đều dùng app qua trình duyệt trên máy tính:
 ## Tính năng chính
 
 **Nhập kho theo lô**
-- Nhân viên lập phiếu nhập và kiểm tra chất lượng. Phần đạt thành lô "Bình thường"; phần không đạt tách thành lô "Tạm cách ly", có biên bản bất thường đi kèm.
+- Bộ phận mua hàng gửi đơn mua hàng sang. Hàng về thì nhân viên lập phiếu nhập từ đơn mua (mỗi đơn một phiếu), đối chiếu số thực nhận với số đặt và kiểm tra chất lượng.
+- Phần đạt thành lô "Bình thường"; phần không đạt tách thành lô "Tạm cách ly", có biên bản bất thường đi kèm.
 - In tem mã vạch Code 128 cho từng lô và từng sản phẩm.
 - Tồn kho chỉ được ghi nhận khi Quản lý duyệt phiếu.
 
@@ -59,13 +60,13 @@ Có hai vai trò, đều dùng app qua trình duyệt trên máy tính:
 |---|---|
 | `api/` | ASP.NET Core 8 Web API, Entity Framework Core 8, SQL Server, JWT, BCrypt, Cronos (job định kỳ), Swagger |
 | `web/` | React 18, TypeScript, Vite, React Router, TanStack Query, JsBarcode; style bằng design system riêng (`design-system/vibasic-design`) |
-| Kiểm thử | xUnit trên EF Core InMemory (95 test), ESLint |
+| Kiểm thử | xUnit trên EF Core InMemory (100 test), ESLint |
 | Tài liệu | UML (PlantUML, Mermaid), từ điển dữ liệu, hướng dẫn sử dụng |
 
 ## Kiến trúc
 
 ```
-Trình duyệt (React, :5173) ──/api──▶ ASP.NET Core API (:5030) ──EF Core──▶ SQL Server "Vibasic" (22 bảng)
+Trình duyệt (React, :5173) ──/api──▶ ASP.NET Core API (:5030) ──EF Core──▶ SQL Server "Vibasic" (24 bảng)
 ```
 
 Web gọi API qua `/api/...`. Khi chạy dev, Vite chuyển các lời gọi này sang cổng 5030. API kiểm tra quyền bằng JWT, thực hiện quy tắc nghiệp vụ, rồi đọc và ghi SQL Server qua EF Core.
@@ -77,7 +78,7 @@ Web gọi API qua `/api/...`. Khi chạy dev, Vite chuyển các lời gọi nà
 | `Vibasic.Domain` | 22 lớp dữ liệu (`Entities.cs`) và trạng thái (`Enums.cs`). Trạng thái lưu trong DB bằng nhãn tiếng Việt, ví dụ "Chờ lấy hàng". |
 | `Vibasic.Infrastructure` | Toàn bộ quy tắc nghiệp vụ, mỗi nhóm một service: `Receiving` (nhập kho), `Issuing` (xuất kho FIFO, hủy đơn), `Stocktaking` (kiểm kê), `Abnormal` (biên bản bất thường), `Decision` (ROP, EOQ, cảnh báo, đề xuất), `Catalog` (danh mục). Kèm `VibasicDbContext`, `CodeGenerator` (mã phiếu, mã lô, mã sản phẩm), `Migrations` và `Seed` (dữ liệu mẫu). |
 | `Vibasic.Api` | `Controllers/` nhận yêu cầu, kiểm tra vai trò rồi gọi service. `Auth/` cấp JWT. `ReplenishmentJob` là job nền tính lại ROP, EOQ hằng tuần. `Program.cs` tự áp migration khi khởi động. |
-| `Vibasic.Tests` | 95 test xUnit cho các quy tắc nghiệp vụ. |
+| `Vibasic.Tests` | 100 test xUnit cho các quy tắc nghiệp vụ. |
 
 **Một số cách làm trong code**
 - Controller không chứa logic. Mọi thay đổi tồn kho đi qua service, và sau khi lưu, service gọi `ReplenishmentService.CheckAsync` để mở hoặc đóng cảnh báo, đề xuất theo tồn ròng mới.
@@ -185,8 +186,12 @@ Dữ liệu mẫu được sinh lùi từ ngày chạy seed nên luôn còn mớ
   - mỗi thứ Hai tính lại SS, ROP, EOQ;
   - đề xuất được tạo khi tồn ròng ≤ ROP. Quản lý mẫu lập báo cáo (có lúc sửa số lượng) hoặc loại đề xuất, và hàng về sau thời gian giao hàng.
   - Tổng cộng khoảng 30 phiếu nhập, gần 8.000 sản phẩm có mã riêng, khoảng 175 phiếu xuất và 25 đề xuất ở đủ các trạng thái. Đề xuất của 5 ngày gần nhất để trống cho người dùng tự xem xét.
-- **24 tình huống đang dở của hôm nay** (`Seed/DemoScenarios.cs`), dựng bằng chính các service nghiệp vụ để mọi trạng thái đều có mẫu:
-  - **Nhập kho:** phiếu đang nhập, chờ duyệt (có lô cách ly và dòng lệch chứng từ), bị từ chối; lô không đạt bị khóa, đã trả nhà cung cấp hoặc đang chờ tiêu hủy.
+- Mỗi phiếu nhập trong lịch sử có một đơn mua hàng "Đã nhập", đặt trước ngày nhập một khoảng bằng thời gian giao hàng.
+- Đơn mua của hàng đặt theo báo cáo đề xuất ghi mã báo cáo đó; hàng đặt mà chưa tới ngày về là đơn "Chờ giao".
+- **27 tình huống đang dở của hôm nay** (`Seed/DemoScenarios.cs`), dựng bằng chính các service nghiệp vụ để mọi trạng thái đều có mẫu:
+  - **Đơn mua hàng:** 3 đơn chờ giao của 3 nhà cung cấp (đơn Gỗ keo Phú Thịnh MUO-01 ×20 dùng khi demo nhập kho), 1 đơn đã hủy.
+  - **Báo cáo đề xuất đã chuyển mua hàng một phần:** 2 đề xuất, một đã đặt (làm tròn theo thùng, đặt gộp thêm một mặt hàng), một chưa đặt.
+  - **Nhập kho:** mọi phiếu lập từ đơn mua: phiếu đang nhập, chờ duyệt (có lô cách ly và dòng giao thiếu so với đơn), bị từ chối; lô không đạt bị khóa, đã trả nhà cung cấp hoặc đang chờ tiêu hủy.
   - **Xuất kho:** phiếu chờ lấy hàng, đang lấy dở, đã quét đủ chờ giao, đã giao; một phiếu lấy hết lô FIFO đầu (để thử "Lấy cả lô", "Chọn mã"); đơn bị hủy khi đang lấy; đơn chờ xử lý vì thiếu hàng.
   - **Biên bản bất thường:** đủ ba nguồn (nhập, xuất, kiểm kê) và đủ các trạng thái: chờ duyệt, chờ xử lý, đang xử lý, đã xử lý (rời kho hoặc sửa xong về kho), từ chối.
   - **Kiểm kê:** kế hoạch chờ thực hiện; phiếu chờ duyệt có lô dư; phiếu đã duyệt có sản phẩm thất thoát; phiếu bị từ chối.
@@ -197,7 +202,7 @@ Các tình huống demo chỉ chạy khi API vừa tạo DB mới, không chạy
 
 - [Hướng dẫn sử dụng](docs/huong-dan-su-dung.md): quy tắc, trạng thái và cách thao tác.
 - [Script thuyết trình bảo vệ ≈ 15 phút](docs/script-thuyet-trinh.md): lời nói theo từng slide, demo 7–8 phút (chuẩn bị, thao tác, lời dẫn) và câu hỏi thường gặp.
-- [Từ điển dữ liệu](docs/tu-dien-du-lieu.md): 22 bảng, từng cột, màn hình nào dùng bảng nào, quy trình từng bước. Ảnh trong tài liệu này nằm ở `docs/anh-giao-dien/`, chụp ngày 11/11/2026 trên bản dữ liệu mẫu cũ.
+- [Từ điển dữ liệu](docs/tu-dien-du-lieu.md): 24 bảng, từng cột, màn hình nào dùng bảng nào, quy trình từng bước. Ảnh trong tài liệu này nằm ở `docs/anh-giao-dien/`, chụp ngày 11/11/2026 trên bản dữ liệu mẫu cũ.
 - [Thay đổi so với CSDL trong báo cáo](docs/schema-changes.md).
 - Sơ đồ lớp: [ảnh](docs/so-do-lop.png), [PlantUML](docs/so-do-lop.puml), [Mermaid](docs/so-do-lop.mmd).
 - Sơ đồ hoạt động (PlantUML): [nhập kho](docs/so-do-hoat-dong-nhap-kho.puml), [xuất kho](docs/so-do-hoat-dong-xuat-kho.puml), [kiểm kê](docs/so-do-hoat-dong-kiem-ke.puml), [xử lý biên bản bất thường](docs/so-do-hoat-dong-bat-thuong.puml), [hủy đơn hàng](docs/so-do-hoat-dong-huy-don.puml).
@@ -205,7 +210,7 @@ Các tình huống demo chỉ chạy khi API vừa tạo DB mới, không chạy
 ## Kiểm thử
 
 ```powershell
-cd api; dotnet test Vibasic.Tests      # 95 test quy tắc nghiệp vụ
+cd api; dotnet test Vibasic.Tests      # 100 test quy tắc nghiệp vụ
 cd web; npm run build; npm run lint    # kiểm tra kiểu TypeScript, build, lint
 ```
 
@@ -224,3 +229,4 @@ Từ giai đoạn 2, code được làm trên nhánh phụ (`giai-doan-2`, `giai
 | 7 | Báo cáo và tổng quan (UC_19) |
 | 8 | Hủy đơn hàng (UC_20), đề xuất theo bộ quy tắc Q1–Q20, báo cáo đề xuất; phiếu xuất không cần duyệt; CSDL chốt 22 bảng |
 | 9 | Xử lý biên bản sau khi duyệt (hướng xử lý, cập nhật tồn); lấy hàng không cần quét ("Lấy cả lô", "Chọn mã", "Bỏ lấy"); giao hàng ghi số điện thoại, biển số xe; dữ liệu demo đủ mọi trạng thái; sơ đồ hoạt động PlantUML |
+| 10 | Đơn mua hàng làm đầu vào của nhập kho: phiếu nhập lập từ đơn (mỗi đơn một phiếu), đối chiếu số đặt; hàng đang về hiển thị ở đề xuất; đơn mua ghi báo cáo đề xuất, báo cáo theo dõi việc đặt và nhận hàng; CSDL 24 bảng |
