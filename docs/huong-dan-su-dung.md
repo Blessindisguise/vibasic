@@ -181,7 +181,7 @@ Phiếu nhập luôn lập từ một **đơn mua hàng** do bộ phận mua hà
    - **Nhà cung cấp chưa giao** một mặt hàng: nhập số thực nhận 0 và ghi lý do ở **Ghi chú phiếu**. Mặt hàng đó không có lô.
 5. Lưu phiếu. Hệ thống tạo lô và mã sản phẩm, phiếu ở trạng thái "Đang nhập kho", đơn mua chuyển "Đang nhập".
 6. **In mã vạch:**
-   - dán nhãn lô lên kiện hàng, dán nhãn sản phẩm lên từng sản phẩm;
+   - dán nhãn lô lên kiện hàng (mã lô, mặt hàng, số lượng, ngày nhập), dán nhãn sản phẩm lên từng sản phẩm. Nhãn sản phẩm chỉ có mã vạch và mã của sản phẩm đó; quét mã là biết mặt hàng và lô;
    - xếp hàng vào kho; lô tạm cách ly để riêng ở khu hàng không đạt.
 7. Chọn **Xác nhận nhập kho và gửi duyệt**.
    - Hệ thống lập biên bản bất thường cho mỗi lô tạm cách ly.
