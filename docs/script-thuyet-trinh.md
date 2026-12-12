@@ -2,7 +2,7 @@
 
 Đề tài: *Xây dựng phần mềm hỗ trợ quản lý tồn kho ứng dụng mô hình EOQ và ROP cho Công ty TNHH Vibasic*.
 
-Bài trình bày đi theo 19 slide. Phần demo nằm ở slide 17 và làm thật trên app đủ 5 quy trình: nhập kho, xử lý hàng lỗi, xuất kho theo FIFO, kiểm kê, ra quyết định bổ sung hàng.
+Bài trình bày đi theo 22 slide. Phần demo nằm ở slide 20 và làm thật trên app đủ 5 quy trình: nhập kho, xử lý hàng lỗi, xuất kho theo FIFO, kiểm kê, ra quyết định bổ sung hàng.
 
 Quy ước:
 - Đoạn trích dẫn (`>`) là lời nói.
@@ -16,14 +16,14 @@ Ghi chú của từng slide là bản rút gọn của file này.
 | Phần | Slide | Thời lượng |
 |---|---|---|
 | Mở đầu | 1–2 | 0:25 |
-| 1. Tổng quan về đề tài | 3–7 | 2:00 |
-| 2. Cơ sở lý luận và công cụ | 8–10 | 2:00 |
-| 3. Phân tích và thiết kế hệ thống | 11–16 | 2:00 |
-| 4. Demo sản phẩm | 17 | 7:30 |
-| 5. Tổng kết, cảm ơn | 18–19 | 0:50 |
-| **Tổng** | | **≈ 14:45** |
+| 1. Tổng quan về đề tài | 3–6 | 1:45 |
+| 2. Cơ sở lý luận và công cụ | 7–9 | 2:00 |
+| 3. Phân tích và thiết kế hệ thống | 10–19 | 2:20 |
+| 4. Demo sản phẩm | 20 | 7:30 |
+| 5. Tổng kết, cảm ơn | 21–22 | 0:50 |
+| **Tổng** | | **≈ 14:50** |
 
-Phần lý thuyết nói nhanh vừa phải. Riêng slide 9 (ROP, EOQ) là trọng tâm, nói chậm. Nếu hội đồng giới hạn thời gian ngắn hơn, cắt demo theo mục [Nếu chậm giờ](#nếu-chậm-giờ).
+Phần lý thuyết nói nhanh vừa phải. Riêng slide 8 (ROP, EOQ) là trọng tâm, nói chậm. Nếu hội đồng giới hạn thời gian ngắn hơn, cắt demo theo mục [Nếu chậm giờ](#nếu-chậm-giờ).
 
 ## Chuẩn bị (15 phút trước giờ bảo vệ)
 
@@ -60,7 +60,7 @@ Phần lý thuyết nói nhanh vừa phải. Riêng slide 9 (ROP, EOQ) là trọ
 
 5. Ở cửa sổ Quản lý, vào **Tra cứu lô**, gõ `KHA-04` để xem số tồn của lô. Lúc demo kiểm kê sẽ nhập ít hơn số này 1 đơn vị (dữ liệu mẫu là 37, nên nhập 36). Bước này cần làm trước, vì màn đếm không hiện số của hệ thống cho tới khi đếm xong.
 
-6. Mở bộ slide ở chế độ trình chiếu, để sẵn slide 1. Khi tới slide 17 thì chuyển sang trình duyệt; demo xong quay lại slide 18.
+6. Mở bộ slide ở chế độ trình chiếu, để sẵn slide 1. Khi tới slide 20 thì chuyển sang trình duyệt; demo xong quay lại slide 21.
 
 ## Mở đầu
 
@@ -74,35 +74,31 @@ Phần lý thuyết nói nhanh vừa phải. Riêng slide 9 (ROP, EOQ) là trọ
 
 ## 1. Tổng quan về đề tài
 
-### Slide 3 · Đơn vị thực tập · 0:15
-
-> Em thực tập tại Công ty Cổ phần Nông lâm 3 Tốt, thành lập năm 2017 tại Như Xuân, Thanh Hóa, với định hướng “Trồng tốt – Khai thác tốt – Chế biến tốt”. Công ty hoạt động trong lâm nghiệp, chế biến gỗ, và vật liệu, năng lượng từ gỗ.
-
-### Slide 4 · Đơn vị triển khai · 0:20
+### Slide 3 · Đơn vị triển khai · 0:20
 
 > Đề tài được triển khai cho Công ty TNHH Vibasic, thành lập năm 2022 tại Hà Nội. Công ty sản xuất thớt và đồ dùng nhà bếp bằng gỗ ghép, đạt chuẩn BSCI, gỗ đạt FSC-COC, và xuất khẩu sang Mỹ, EU, Nhật Bản, Hàn Quốc. Người dùng phần mềm là Quản lý kho và Nhân viên kho.
 
-### Slide 5 · Hiện trạng · 0:25
+### Slide 4 · Hiện trạng · 0:25
 
 > Hiện nay kho đã có máy tính và ghi chép nhập, xuất, tồn bằng Excel, nhưng chưa có phần mềm riêng, và chưa có công cụ nào cho biết khi nào cần đặt hàng, đặt bao nhiêu. Nhập, xuất ghi tay nên khó theo dõi từng lô; số tồn dễ lệch thực tế; báo cáo và kiểm kê làm thủ công; còn bổ sung hàng dựa vào kinh nghiệm.
 
-### Slide 6 · Điểm nghẽn · 0:40
+### Slide 5 · Điểm nghẽn · 0:40
 
 > Từ hiện trạng đó, em xác định điểm nghẽn ở bốn nghiệp vụ vận hành kho và ở khâu bổ sung hàng; phần nền xanh dưới mỗi cột là cách phần mềm giải quyết.
-> Nhập kho chưa định danh theo lô, nên mỗi dòng phiếu nhập được coi là một lô và mỗi sản phẩm có mã riêng. Xuất kho khó đúng FIFO, nên hệ thống tự chọn lô nhập sớm nhất và chỉ nhận mã thuộc các lô của phiếu. Kiểm kê phát hiện sai lệch chậm, nên chênh lệch được ghi trên phiếu và Quản lý duyệt rồi mới điều chỉnh tồn. Hàng lỗi thì lô bị cách ly hoặc khóa, không xuất được.
+> Nhập kho chưa định danh theo lô, nên phiếu nhập được lập theo đơn mua hàng của Phòng Thu mua, mỗi dòng phiếu là một lô và mỗi sản phẩm có mã riêng. Xuất kho khó đúng FIFO, nên hệ thống tự chọn lô nhập sớm nhất và chỉ nhận mã thuộc các lô của phiếu. Kiểm kê phát hiện sai lệch chậm, nên chênh lệch được ghi trên phiếu và Quản lý duyệt rồi mới điều chỉnh tồn. Hàng lỗi thì lô bị cách ly hoặc khóa, không xuất được.
 > Và quan trọng nhất là bổ sung hàng: thay vì đặt theo cảm tính, hệ thống cảnh báo khi tồn ròng chạm ROP và đề xuất số lượng theo EOQ.
 
-### Slide 7 · Mục tiêu · 0:20
+### Slide 6 · Mục tiêu · 0:20
 
-> Đề tài có hai mục tiêu: xây dựng phần mềm quản lý tập trung nhập – xuất – tồn kho theo lô và từng sản phẩm; và ứng dụng ROP, tồn kho an toàn, EOQ để cảnh báo tồn thấp và đề xuất bổ sung hàng. Phạm vi là kho của Vibasic, từ tháng 8 đến tháng 11 năm 2026. Em tiếp cận hệ thống từ trên xuống và mô hình hóa bằng UML.
+> Đề tài có hai mục tiêu: xây dựng phần mềm quản lý tập trung nhập – xuất – tồn kho theo lô và từng sản phẩm; và ứng dụng ROP, tồn kho an toàn, EOQ để cảnh báo tồn thấp và đề xuất bổ sung hàng. Phạm vi là kho của Vibasic, từ tháng 8 đến tháng 11 năm 2026; phần mềm nhận đơn hàng và đơn mua hàng qua API, không làm thay nghiệp vụ mua hàng, bán hàng và kế toán. Em tiếp cận hệ thống từ trên xuống và mô hình hóa bằng UML.
 
 ## 2. Cơ sở lý luận và công cụ
 
-### Slide 8 · Khái niệm và công cụ · 0:20
+### Slide 7 · Khái niệm và công cụ · 0:20
 
 > Đề tài dựa trên ba nhóm khái niệm: nghiệp vụ kho gồm quản lý tồn kho, quản lý theo lô và FIFO; mô hình định lượng gồm ROP, tồn kho an toàn và EOQ; và phát triển hệ thống gồm ứng dụng web, vòng đời phần mềm, tiếp cận hệ thống, UML. Phần mềm được xây dựng bằng React, TypeScript, ASP.NET Core và SQL Server.
 
-### Slide 9 · Mô hình ROP và EOQ · 1:00 (trọng tâm, nói chậm)
+### Slide 8 · Mô hình ROP và EOQ · 1:00 (trọng tâm, nói chậm)
 
 > Đây là phần trọng tâm của đề tài.
 > ROP trả lời câu hỏi khi nào cần đặt hàng: điểm đặt hàng lại bằng nhu cầu bình quân ngày d nhân thời gian giao hàng L, cộng tồn kho an toàn SS. SS bằng z nhân sigma nhân căn L, bù cho dao động nhu cầu trong lúc chờ hàng; em chọn z bằng 1,65, tương ứng mức phục vụ 95%. d và sigma tính từ 28 ngày gần nhất.
@@ -110,38 +106,54 @@ Phần lý thuyết nói nhanh vừa phải. Riêng slide 9 (ROP, EOQ) là trọ
 > Hai chỉ số được so với tồn ròng, tức tồn khả dụng trừ hàng của các đơn chưa xuất. Số lượng đề xuất Q bằng ROP cộng EOQ trừ tồn ròng: bù phần đã thiếu so với ROP rồi cộng một EOQ; nếu tồn ròng đúng bằng ROP thì Q bằng EOQ như mô hình gốc.
 > Ví dụ: d bằng 3, sigma bằng 2, L bằng 7 ngày thì ROP khoảng 29,73, EOQ bằng 148; tồn ròng còn 25 nên hệ thống đề xuất khoảng 153 sản phẩm.
 
-### Slide 10 · Đề xuất bổ sung hàng · 0:40
+### Slide 9 · Đề xuất bổ sung hàng · 0:40
 
 > Trong phần mềm, ROP và EOQ được tính lại tự động lúc 2 giờ sáng thứ Hai hằng tuần, còn tồn ròng được so với ROP ngay sau mỗi thay đổi tồn kho hoặc đơn hàng.
-> Mỗi đề xuất có mức ưu tiên: Khẩn cấp khi tồn ròng đã hết hoặc không đủ dùng trong thời gian chờ hàng; Cần đặt khi chạm ROP; Theo dõi khi sắp chạm ROP trong 7 ngày. Hệ thống bỏ qua mặt hàng chưa đủ 4 tuần dữ liệu hoặc 8 tuần không có đơn, giới hạn số lượng trong 12 tuần nhu cầu, và không đề xuất trùng khi hàng có thể đang về. Quản lý xem xét rồi lập báo cáo đề xuất.
+> Mỗi đề xuất có mức ưu tiên: Khẩn cấp khi tồn ròng đã hết hoặc không đủ dùng trong thời gian chờ hàng; Cần đặt khi chạm ROP; Theo dõi khi sắp chạm ROP trong 7 ngày. Hệ thống bỏ qua mặt hàng chưa đủ 4 tuần dữ liệu hoặc 8 tuần không có đơn, giới hạn số lượng trong 12 tuần nhu cầu, và không đề xuất trùng khi hàng có thể đang về. Quản lý xem xét rồi lập báo cáo đề xuất gửi Phòng Thu mua để đặt hàng.
 
 ## 3. Phân tích và thiết kế hệ thống
 
-### Slide 11 · Sơ đồ chức năng · 0:15
+### Slide 10 · Sơ đồ chức năng · 0:15
 
 > Sơ đồ chức năng phân rã hệ thống thành năm nhóm: quản lý danh mục, nhập kho, xuất kho, kiểm kê kho – gồm cả xử lý bất thường – và báo cáo thống kê, trong đó có báo cáo hỗ trợ bổ sung hàng.
 
-### Slide 12 · Ca sử dụng tổng quát · 0:15
+### Slide 11 · Ca sử dụng tổng quát · 0:15
 
 > Hệ thống có hai tác nhân: Nhân viên kho thực hiện nhập, xuất và quản lý tồn kho; Quản lý phụ trách danh mục, duyệt các nghiệp vụ, dùng chức năng hỗ trợ ra quyết định và báo cáo.
 
-### Slide 13 · Ca sử dụng phân rã · 0:20
+### Slide 12 · Ca sử dụng: Quản lý · 0:10
 
-> Phân rã ra, Quản lý có 11 ca sử dụng, gồm danh mục, kiểm soát nghiệp vụ kho, hỗ trợ ra quyết định và báo cáo; Nhân viên kho có 9 ca sử dụng ở nhập kho, xuất kho và tồn kho. Cả 20 ca sử dụng được đặc tả chi tiết trong báo cáo.
+> Phân rã theo từng tác nhân. Quản lý có 11 ca sử dụng, chia bốn nhóm: quản lý danh mục; kiểm soát nghiệp vụ kho, tức lập kế hoạch kiểm kê và duyệt phiếu nhập, phiếu kiểm kê, biên bản bất thường; hỗ trợ ra quyết định với cảnh báo tồn kho thấp và đề xuất bổ sung hàng; và báo cáo thống kê.
 
-### Slide 14 · Sơ đồ hoạt động · 0:25
+### Slide 13 · Ca sử dụng: Nhân viên kho · 0:10
 
-> Ba sơ đồ hoạt động mô tả luồng chính của nhập kho, xuất kho và kiểm kê; em sẽ đi qua đúng các luồng này trong phần demo. Điểm chung là tồn kho chỉ thay đổi sau khi Quản lý duyệt phiếu nhập hoặc phiếu kiểm kê; còn phiếu xuất không cần duyệt, vì lô và mã đã được kiểm soát ngay khi lấy hàng.
+> Nhân viên kho có 9 ca sử dụng ở ba nhóm nhập kho, xuất kho và tồn kho. Lập phiếu nhập bao gồm in mã vạch lô và kiểm định chất lượng; lập phiếu xuất cũng bao gồm kiểm định chất lượng. Cả 20 ca sử dụng được đặc tả chi tiết trong báo cáo.
 
-### Slide 15 · Sơ đồ tuần tự · 0:25
+### Slide 14 · Hoạt động: nhập kho · 0:15
 
-> Hai sơ đồ tuần tự mô tả phần hỗ trợ ra quyết định. Bên trái, mỗi tuần hệ thống tính d, sigma, SS và ROP; mỗi khi tồn kho hoặc đơn hàng thay đổi, tồn ròng không lớn hơn ROP thì mở cảnh báo, vượt ROP thì đóng. Bên phải, hệ thống tính EOQ rồi tạo hoặc cập nhật đề xuất với Q bằng ROP cộng EOQ trừ tồn ròng.
+> Ba sơ đồ hoạt động tiếp theo là các luồng em sẽ làm lại trong phần demo. Với nhập kho, nhân viên lập phiếu theo đơn mua hàng của Phòng Thu mua; hệ thống tạo lô Bình thường cho hàng đạt, lô Tạm cách ly cho hàng không đạt, cấp mã từng sản phẩm và tự lập biên bản cho lô không đạt. Tồn kho chỉ được ghi nhận khi Quản lý duyệt phiếu; phiếu bị từ chối thì nhân viên sửa theo lý do rồi gửi lại.
 
-### Slide 16 · Sơ đồ lớp · 0:20
+### Slide 15 · Hoạt động: xuất kho · 0:15
 
-> Cơ sở dữ liệu gồm 24 bảng. Điểm đáng chú ý là không có bảng lô riêng: mỗi dòng chi tiết phiếu nhập là một lô, và mỗi sản phẩm là một bản ghi có mã riêng, nên truy được từng sản phẩm thuộc lô nào, đang ở trạng thái nào.
+> Xuất kho không cần Quản lý duyệt, nên chỉ có hai làn. Hệ thống phân bổ lô theo FIFO; thiếu hàng thì đơn chờ xử lý. Mỗi phiếu chỉ một nhân viên giữ. Gặp hàng lỗi, hệ thống lập biên bản và thay ngay hàng khác theo FIFO. Khi giao, nhân viên ghi người nhận, số điện thoại, biển số xe; hệ thống trừ tồn từng lô và kiểm tra lại ROP.
 
-## 4. Demo sản phẩm (slide 17)
+### Slide 16 · Hoạt động: kiểm kê · 0:10
+
+> Kiểm kê bắt đầu từ kế hoạch của Quản lý. Nhân viên đếm từng lô, lô chênh lệch phải ghi lý do, hàng lỗi được báo ngay. Tồn kho chỉ được điều chỉnh theo số đếm khi Quản lý duyệt phiếu; từ chối thì kế hoạch quay lại để kiểm lại.
+
+### Slide 17 · Tuần tự: ROP và cảnh báo · 0:15
+
+> Hai sơ đồ tuần tự mô tả phần hỗ trợ ra quyết định. Sơ đồ thứ nhất: mỗi tuần, với từng mặt hàng, hệ thống lấy nhu cầu 4 tuần và thời gian giao hàng, tính d, sigma, SS và ROP. Mỗi khi tồn kho hoặc đơn hàng thay đổi, tồn ròng không lớn hơn ROP thì mở cảnh báo, vượt ROP thì đóng cảnh báo.
+
+### Slide 18 · Tuần tự: EOQ và đề xuất · 0:15
+
+> Sơ đồ thứ hai: mỗi tuần hệ thống tính EOQ từ nhu cầu năm, chi phí đặt hàng và chi phí lưu kho. Khi tồn ròng không lớn hơn ROP, hệ thống tạo hoặc cập nhật đề xuất với Q bằng ROP cộng EOQ trừ tồn ròng; tồn ròng vượt ROP thì đề xuất được đóng.
+
+### Slide 19 · Sơ đồ lớp · 0:20
+
+> Cơ sở dữ liệu gồm 24 bảng, chia sáu nhóm: danh mục, nhập kho có thêm đơn mua hàng, xuất kho, kiểm kê, biên bản bất thường và hỗ trợ quyết định. Điểm đáng chú ý là không có bảng lô riêng: mỗi dòng chi tiết phiếu nhập là một lô, và mỗi sản phẩm là một bản ghi có mã riêng, nên truy được từng sản phẩm thuộc lô nào, đang ở trạng thái nào.
+
+## 4. Demo sản phẩm (slide 20)
 
 Câu chuyển từ slide 17 sang trình duyệt:
 
@@ -170,7 +182,7 @@ Tên hàng, lô và số lượng dưới đây lấy từ dữ liệu demo nạ
 ### 0:30–1:40 · Nhập kho (Nhân viên)
 
 1. **Nhập kho** → tab **Đơn mua chờ giao** → bấm đơn của **Gỗ keo Phú Thịnh** (MUO-01 ×20, giao hôm nay).
-   - Nói: "Bộ phận mua hàng đặt hàng và gửi đơn mua sang hệ thống. Hàng về, nhân viên chọn đúng đơn mua đó; mỗi đơn chỉ lập một phiếu nhập."
+   - Nói: "Phòng Thu mua đặt hàng và gửi đơn mua sang hệ thống. Hàng về, nhân viên chọn đúng đơn mua đó; mỗi đơn chỉ lập một phiếu nhập."
 2. **Số chứng từ giao hàng**: `PT-HD-09001`. Nhà cung cấp và mặt hàng đã lấy sẵn theo đơn.
 3. Dòng **MUO-01 Muỗng gỗ ăn súp 18cm** (Đặt mua 20): **Số thực nhận** `20`, **Số không đạt** `2`, **Mô tả lỗi**: `Cán muỗng bị nứt sau khi sấy.`
    - Nói: "Nhân viên đối chiếu số thực nhận với số đặt mua; nếu lệch phải ghi chú lý do. Hàng không đạt được ghi ngay trên phiếu."
@@ -247,15 +259,15 @@ Tên hàng, lô và số lượng dưới đây lấy từ dữ liệu demo nạ
 2. **Xem đề xuất bổ sung**.
    - Nói: "Đề xuất được nhóm theo nhà cung cấp, sắp theo mức ưu tiên Khẩn cấp, Cần đặt, Theo dõi. Số lượng đề xuất bằng ROP cộng EOQ trừ tồn ròng."
 3. Tick các đề xuất của nhóm **Xưởng gỗ Minh Long** (nhóm có dòng Khẩn cấp) → **Lập báo cáo … đề xuất** → **Lập báo cáo**.
-4. Tab mới mở báo cáo đề xuất khổ A4 để gửi bộ phận mua hàng. Xem rồi đóng.
-   - Nói: "Hệ thống chỉ gợi ý. Mua gì, khi nào do bộ phận mua hàng quyết định."
+4. Tab mới mở báo cáo đề xuất khổ A4 để gửi Phòng Thu mua. Xem rồi đóng.
+   - Nói: "Hệ thống chỉ gợi ý. Mua gì, khi nào do Phòng Thu mua quyết định."
 
 ### 7:30–8:00 · Báo cáo (Quản lý, bỏ nếu chậm)
 
 1. **Báo cáo** → **Báo cáo tồn kho**: tồn tách thành khả dụng, giữ chỗ, tạm cách ly, đã khóa và hàng lỗi.
 2. Chuyển sang **Báo cáo biến động nhập xuất**: nhập, xuất, điều chỉnh trong kỳ, tồn đầu kỳ và cuối kỳ. Chỉ vào **In báo cáo** và **Xuất Excel (CSV)**, không cần bấm.
 
-Câu kết demo, rồi quay lại slide 18:
+Câu kết demo, rồi quay lại slide 21:
 
 > Mọi thao tác vừa rồi, từ nhập, xuất, kiểm kê đến xử lý hàng lỗi, đều ghi lại người làm và thời điểm, và tự cập nhật cảnh báo, đề xuất bổ sung hàng. Đó là phần demo của em, em xin chuyển sang phần tổng kết.
 
@@ -270,17 +282,17 @@ Bỏ các phần sau theo thứ tự này, mỗi phần tiết kiệm khoảng 2
 
 ### Nếu app không chạy
 
-Mở báo cáo, mục 3.4 (Hình 3.11–3.26), và trình bày lần lượt bốn luồng nhập kho, xuất kho, kiểm kê, xử lý bất thường theo ảnh màn hình, rồi nói phần bổ sung hàng trên slide 9–10.
+Mở báo cáo, mục 3.4 (Hình 3.11–3.26), và trình bày lần lượt bốn luồng nhập kho, xuất kho, kiểm kê, xử lý bất thường theo ảnh màn hình, rồi nói phần bổ sung hàng trên slide 8–9.
 
 ## 5. Tổng kết
 
-### Slide 18 · Kết quả, hạn chế, hướng phát triển · 0:40
+### Slide 21 · Kết quả, hạn chế, hướng phát triển · 0:40
 
-> Về kết quả, đề tài đã phân tích bốn nghiệp vụ kho, đặc tả 20 ca sử dụng, thiết kế cơ sở dữ liệu 24 bảng, và các quy tắc nghiệp vụ được kiểm tra bằng 93 ca kiểm thử tự động, tất cả đều đạt. Phần mềm quản lý hàng theo lô và từng sản phẩm, xuất kho theo FIFO, và tự động cảnh báo, đề xuất bổ sung theo ROP, EOQ.
-> Hạn chế là phần mềm mới chạy thử trên dữ liệu mô phỏng; đã có giao diện nhận đơn nhưng chưa nối với hệ thống bán hàng; mô hình giả định nhu cầu ổn định, chưa xét mùa vụ và chiết khấu; và mới hỗ trợ một kho.
-> Hướng phát triển là chạy thử tại kho để hiệu chỉnh L, S, H theo số liệu thực tế, kết nối hệ thống bán hàng, phân loại ABC và dự báo theo mùa, và mở rộng cho nhiều kho.
+> Về kết quả, đề tài đã phân tích bốn nghiệp vụ kho, đặc tả 20 ca sử dụng, thiết kế cơ sở dữ liệu 24 bảng, và các quy tắc nghiệp vụ được kiểm tra bằng 101 ca kiểm thử tự động, tất cả đều đạt. Phần mềm quản lý hàng theo lô và từng sản phẩm, xuất kho theo FIFO, và tự động cảnh báo, đề xuất bổ sung theo ROP, EOQ.
+> Hạn chế là phần mềm mới chạy thử trên dữ liệu mô phỏng; đã có giao diện nhận đơn hàng và đơn mua hàng nhưng chưa nối với hệ thống bán hàng và Phòng Thu mua; mô hình giả định nhu cầu ổn định, chưa xét mùa vụ và chiết khấu; và mới hỗ trợ một kho.
+> Hướng phát triển là chạy thử tại kho để hiệu chỉnh L, S, H theo số liệu thực tế, kết nối hệ thống bán hàng và Phòng Thu mua, phân loại ABC và dự báo theo mùa, và mở rộng cho nhiều kho.
 
-### Slide 19 · Cảm ơn · 0:10
+### Slide 22 · Cảm ơn · 0:10
 
 > Em xin chân thành cảm ơn các thầy cô đã lắng nghe. Em rất mong nhận được câu hỏi và góp ý của hội đồng.
 
@@ -304,9 +316,10 @@ Các tình huống này đã có sẵn trong dữ liệu mẫu:
 |---|---|
 | Phiếu nhập bị từ chối thì sao? | **Phiếu nhập kho**, lọc trạng thái Từ chối: phiếu thớt teak THT-03, có lý do từ chối |
 | Lô cách ly khi nhập trông thế nào? | **Chờ duyệt** → **Phiếu nhập kho**: phiếu Gỗ keo Phú Thịnh (MUO-01 lỗi 6 cái, MUO-03 giao thiếu 5 cái so với đơn mua; xem bảng Đối chiếu đơn mua) |
-| Đơn mua hàng ở đâu, hủy thế nào? | **Phiếu nhập kho** → **Đơn mua hàng**: đủ trạng thái Chờ giao, Đang nhập, Đã nhập, Đã hủy (đơn KHA-04 bị hủy, có lý do). Nút **Hủy đơn** chỉ có ở đơn Chờ giao |
-| Hàng đã đặt mua mà chưa về có tính vào tồn không? | **Đề xuất bổ sung**: cột **Đang về** (MUO-01, THT-01, MUO-02, KHA-02, DUA-01). Chỉ để tham khảo, tồn ròng theo Q8 không cộng phần này |
-| Báo cáo đề xuất ảnh hưởng thế nào đến mua hàng? | **Đề xuất bổ sung** → **Báo cáo đề xuất**: cột **Thực hiện (mua hàng)**. Bấm báo cáo mới nhất có 2 đề xuất: một đã đặt (đặt nhiều hơn đề xuất vì làm tròn theo thùng, đặt gộp thêm một mặt hàng cùng nhà cung cấp), một chưa đặt. Bấm một báo cáo cũ: đã nhận đủ, hàng về sau khoảng L ngày. Đơn mua được nối với báo cáo nhờ bộ phận mua hàng ghi mã DX-… khi gửi đơn |
+| Đơn mua hàng ở đâu, hủy thế nào? | **Phiếu nhập kho** → **Đơn mua hàng**: đủ trạng thái Chờ giao, Đang nhập, Đã nhập, Đã hủy (đơn KHA-04 bị hủy, có lý do). Màn này chỉ để xem: tạo và hủy đơn mua là việc của Phòng Thu mua, gửi sang qua API; kho không tự hủy đơn mua |
+| Hàng đã đặt mua mà chưa về có tính vào tồn không? | **Đề xuất bổ sung**: cột **Đang về** (MUO-01, KHA-02 và dòng Theo dõi MUO-03). Chỉ để tham khảo, tồn ròng theo Q8 không cộng phần này |
+| Đề xuất có được làm theo không, hiệu quả thế nào? | Menu **Hiệu quả đề xuất** (nhóm Phân tích): bốn chỉ số (tỷ lệ đề xuất được đặt mua, số lượng đặt so với đề xuất, số ngày từ báo cáo tới lúc đặt, tỷ lệ nhà cung cấp giao đúng hạn L) và bảng từng đề xuất. Bấm các bộ lọc **Chưa đặt mua**, **Đặt ít hơn**, **Giao thiếu**, **Giao trễ** để chỉ ví dụ. Nói: "Đề xuất chỉ là gợi ý; báo cáo này cho thấy Phòng Thu mua làm theo tới đâu và nhà cung cấp giao có đúng L không. Giao trễ thường xuyên thì nên tăng L để ROP sát thực tế." |
+| Từng báo cáo đề xuất đã được mua tới đâu? | **Đề xuất bổ sung** → tab **Đã lập báo cáo**: cột **Mua hàng** của từng đề xuất. Hoặc **Báo cáo đề xuất** → bấm một báo cáo để mở **Thực hiện báo cáo** (đơn mua, phiếu nhập, hàng đặt gộp). Đơn mua được nối với báo cáo nhờ Phòng Thu mua ghi mã DX-… khi gửi đơn |
 | Biên bản đang được xử lý? | **Biên bản bất thường**: biên bản vá gỗ MUO-02, hướng Sửa chữa, đang xử lý |
 | Nghi lỗi cả lô? | **Biên bản bất thường**: biên bản khay KHA-01 "nghi cả lô bị mọt", lô đang tạm cách ly |
 | Lấy cả lô một lần? | **Phiếu xuất kho**: phiếu Ống cắm đũa KHA-02 của Đại lý Thanh Tâm Gia Lâm. Mở bằng tài khoản nhân viên để thấy nút **Lấy cả lô** |
