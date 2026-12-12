@@ -58,8 +58,8 @@ export function ReportsPage() {
   );
 }
 
-/** Print opens the report as an A4 document in a new tab (same conditions), ready to sign. */
-function ReportHead({ title, sub, onExport, printUrl, disabled }: { title: string; sub: string; onExport: () => void; printUrl: string; disabled: boolean }) {
+/** Print opens the report as an A4 document in a new tab (same conditions), ready to sign; without printUrl, export only. */
+export function ReportHead({ title, sub, onExport, printUrl, disabled }: { title: string; sub: string; onExport: () => void; printUrl?: string; disabled: boolean }) {
   return (
     <div className="vb-panel__head" style={{ flexWrap: 'wrap', gap: 12 }}>
       <div style={{ flex: 1, minWidth: 260 }}>
@@ -67,7 +67,7 @@ function ReportHead({ title, sub, onExport, printUrl, disabled }: { title: strin
         <div className="vb-muted">{sub}</div>
       </div>
       <div className="vb-row vb-no-print">
-        <Button variant="secondary" icon="printer" disabled={disabled} onClick={() => window.open(printUrl, '_blank')}>In báo cáo</Button>
+        {printUrl && <Button variant="secondary" icon="printer" disabled={disabled} onClick={() => window.open(printUrl, '_blank')}>In báo cáo</Button>}
         <Button icon="download" disabled={disabled} onClick={onExport}>Xuất Excel (CSV)</Button>
       </div>
     </div>

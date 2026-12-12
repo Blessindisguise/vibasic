@@ -68,7 +68,6 @@ package "Nhập kho" {
     Note : string?
     CancelReason : string?
     CancelledAt : DateTime?
-    CancelledBy : int? {FK}
     ReportId : int? {FK}
   }
   class PurchaseOrderDetail {
@@ -297,7 +296,6 @@ User "0..1" -- "0..*" GoodsReceipt : ApprovedBy
 GoodsReceipt "1" *-- "1..*" GoodsReceiptDetail : ReceiptId
 PurchaseOrder "0..1" -- "0..1" GoodsReceipt : PurchaseOrderId
 Supplier "1" -- "0..*" PurchaseOrder : SupplierId
-User "0..1" -- "0..*" PurchaseOrder : CancelledBy
 PurchaseOrder "1" *-- "1..*" PurchaseOrderDetail : PurchaseOrderId
 ReplenishmentReport "0..1" -- "0..*" PurchaseOrder : ReportId
 Product "1" -- "0..*" PurchaseOrderDetail : ProductId

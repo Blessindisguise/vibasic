@@ -73,13 +73,41 @@ export interface FollowUpOrder {
   id: number; code: string; status: PurchaseOrderStatus; orderDate: string; quantity: number;
   receiptId?: number; receiptCode?: string; receiptStatus?: ReceiptStatus; arrivedAt?: string; received: number;
 }
-/** proposed: null for a product purchasing added to the order on its own. Days are counted from the report. */
+/**
+ * proposed: null for a product purchasing added to the order on its own. daysToOrder, daysToArrive: from the report;
+ * orderToArrive: from the order to the goods arriving (how long the supplier took, against leadTimeDays).
+ */
 export interface FollowUpLine {
   productId: number; sku: string; productName: string; unit: string; supplierId: number; supplierName: string; leadTimeDays: number;
   proposed?: number; priority?: Priority; ordered: number; received: number; state: FollowUpState;
   daysToOrder?: number; daysToArrive?: number; orders: FollowUpOrder[];
+  proposalId?: number; categoryId: number; orderToArrive?: number;
 }
 export interface ReportFollowUp { header: ReportListRow; lines: FollowUpLine[] }
+/** Hiệu quả đề xuất: each proposal put in a report of the period; extra = products added to those orders without a proposal. */
+export interface OutcomeLine { reportId: number; reportCode: string; reportedAt: string; line: FollowUpLine }
+export interface ProposalOutcomes { from: string; to: string; lines: OutcomeLine[]; extra: number }
+
+/** A delivery more than half a day over the lead time counts as late. */
+export const isLate = (l: FollowUpLine) => l.orderToArrive != null && l.orderToArrive > l.leadTimeDays + 0.5;
+/** Ordered at least a day after the report. */
+export const orderedLate = (l: FollowUpLine) => l.daysToOrder != null && l.daysToOrder >= 1;
+/** What came of a proposal: not ordered, order cancelled, waiting for the goods, or received (short, late, or in full on time). */
+export type Outcome = 'notOrdered' | 'cancelled' | 'waiting' | 'short' | 'late' | 'done';
+export const OUTCOME: Record<Outcome, { status: 'draft' | 'pending' | 'hold' | 'approved' | 'rejected'; label: string; icon: string }> = {
+  notOrdered: { status: 'draft', label: 'Chưa đặt mua', icon: 'clock' },
+  cancelled: { status: 'rejected', label: 'Đơn đã hủy', icon: 'ban' },
+  waiting: { status: 'pending', label: 'Chờ hàng về', icon: 'truck' },
+  short: { status: 'hold', label: 'Giao thiếu', icon: 'triangle-alert' },
+  late: { status: 'hold', label: 'Giao trễ', icon: 'clock' },
+  done: { status: 'approved', label: 'Nhận đủ, đúng hạn', icon: 'package-check' },
+};
+export function outcomeOf(l: FollowUpLine): Outcome {
+  if (l.state === 'notOrdered' || l.state === 'cancelled') return l.state;
+  if (l.state !== 'received') return 'waiting';
+  if (l.received < l.ordered) return 'short';
+  return isLate(l) ? 'late' : 'done';
+}
 export interface SavedReport { header: ReportListRow; content: ReplenishmentReport }
 
 export const useOverview = (enabled = true) =>
@@ -95,6 +123,11 @@ export const useReports = () =>
   useQuery({ queryKey: ['decision', 'reports'], queryFn: () => api<ReportListRow[]>('/replenishment-reports') });
 export const useReportFollowUp = (id: number) =>
   useQuery({ queryKey: ['decision', 'reports', id, 'follow-up'], enabled: id > 0, queryFn: () => api<ReportFollowUp>(`/replenishment-reports/${id}/follow-up`) });
+export const useProposalOutcomes = (f: { from?: string; to?: string }) =>
+  useQuery({
+    queryKey: ['decision', 'outcomes', f],
+    queryFn: () => api<ProposalOutcomes>(`/reports/proposal-outcomes?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`),
+  });
 export const useSavedReport = (id: number) =>
   useQuery({ queryKey: ['decision', 'reports', id], queryFn: () => api<SavedReport>(`/replenishment-reports/${id}`) });
 export const useProposals = (status?: ProposalStatus) =>

@@ -119,11 +119,12 @@ public class PurchaseOrder
     public int? ReportId { get; set; }
     public ReplenishmentReport? Report { get; set; }
     public List<PurchaseOrderDetail> Details { get; set; } = [];
-    /// <summary>"Đã hủy": why, when and by whom.</summary>
+    /// <summary>
+    /// "Đã hủy": the purchasing system's reason and when its cancellation came in. Cancelling is purchasing's decision, sent
+    /// like the order itself, so no warehouse user is recorded.
+    /// </summary>
     public string? CancelReason { get; set; }
     public DateTime? CancelledAt { get; set; }
-    public int? CancelledBy { get; set; }
-    public User? Canceller { get; set; }
     public GoodsReceipt? Receipt { get; set; }
 }
 

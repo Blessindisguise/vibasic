@@ -20,6 +20,7 @@ export const MANAGER_NAV: (NavItem & { title?: string; subtitle?: () => string }
   { key: 'kiem-ke', label: 'Kiểm kê', icon: 'list-checks', section: 'Nghiệp vụ' },
   { key: 'bat-thuong', label: 'Biên bản bất thường', icon: 'shield-alert', section: 'Nghiệp vụ' },
   { key: 'bao-cao', label: 'Báo cáo', icon: 'chart-column', section: 'Phân tích' },
+  { key: 'hieu-qua-de-xuat', label: 'Hiệu quả đề xuất', icon: 'trending-up', section: 'Phân tích', title: 'Hiệu quả đề xuất bổ sung' },
   { key: 'hang-hoa', label: 'Hàng hóa', icon: 'boxes', section: 'Danh mục' },
   { key: 'nha-cung-cap', label: 'Nhà cung cấp', icon: 'factory', section: 'Danh mục' },
   { key: 'tai-khoan', label: 'Tài khoản', icon: 'users', section: 'Danh mục', title: 'Tài khoản nhân viên' },

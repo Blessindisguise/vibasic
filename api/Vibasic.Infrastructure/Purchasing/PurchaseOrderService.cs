@@ -69,8 +69,11 @@ public class PurchaseOrderService(VibasicDbContext db, IClock clock)
         return order;
     }
 
-    /// <summary>The purchasing system cancelled the order (the manager records it): only before a receipt was made from it.</summary>
-    public async Task<PurchaseOrder> CancelAsync(int id, string? reason, int managerId)
+    /// <summary>
+    /// The purchasing system cancelled the order with the supplier and says so, as it sent the order: only before a receipt
+    /// was made from it. The warehouse cannot cancel an order itself.
+    /// </summary>
+    public async Task<PurchaseOrder> CancelAsync(int id, string? reason)
     {
         var order = await db.PurchaseOrders.SingleOrDefaultAsync(o => o.PurchaseOrderId == id)
             ?? throw new NotFoundException("Không tìm thấy đơn mua hàng.");
@@ -84,7 +87,6 @@ public class PurchaseOrderService(VibasicDbContext db, IClock clock)
         order.Status = PurchaseOrderStatus.Cancelled;
         order.CancelReason = text;
         order.CancelledAt = clock.UtcNow;
-        order.CancelledBy = managerId;
         await db.SaveChangesAsync();
         return order;
     }

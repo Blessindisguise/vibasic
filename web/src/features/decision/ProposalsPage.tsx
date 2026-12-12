@@ -11,8 +11,8 @@ import { matches, parseNumber } from '../../app/text';
 import { suggestFrom } from '../../app/suggest';
 import { fieldErrors, formError } from '../../app/catalog';
 import {
-  PRIORITY_LABEL, PROPOSAL_STATUS_LABEL, useAdjustProposal, useCreateReport, useProposals, useRejectProposal, useReplenishmentReport, useReports,
-  type Priority, type ProposalRow, type ProposalStatus, type ReportListRow, type ReportRow,
+  OUTCOME, outcomeOf, PRIORITY_LABEL, PROPOSAL_STATUS_LABEL, useAdjustProposal, useCreateReport, useProposalOutcomes, useProposals, useRejectProposal,
+  useReplenishmentReport, useReports, type Priority, type ProposalRow, type ProposalStatus, type ReportListRow, type ReportRow,
 } from '../../app/decision';
 import { BasisBlock, EoqFormula, NetFormula, QuantityFormula, RopFormula, SsFormula } from './BasisText';
 import { ReportFollowUpDialog } from './ReportFollowUp';
@@ -252,8 +252,9 @@ export function ReplenishmentReportsPage() {
   ];
   return (
     <div className="vb-stack">
-      <div className="vb-row">
+      <div className="vb-row" style={{ justifyContent: 'space-between' }}>
         <Button variant="ghost" icon="chevron-left" onClick={() => nav('/ql/de-xuat')}>Đề xuất bổ sung</Button>
+        <Button variant="secondary" icon="trending-up" onClick={() => nav('/ql/hieu-qua-de-xuat')}>Hiệu quả đề xuất</Button>
       </div>
       <h2 className="vb-panel__title" style={{ fontSize: 18, margin: 0 }}>Báo cáo đề xuất</h2>
       <FilterBar search={search} onSearchChange={setSearch} searchPlaceholder="Tìm theo mã báo cáo, người lập…" resultCount={reports.data ? rows.length : undefined} />
@@ -263,6 +264,7 @@ export function ReplenishmentReportsPage() {
       )}
       <div className="vb-muted" style={{ fontSize: 13 }}>
         Bấm vào một báo cáo để xem bộ phận mua hàng đã đặt, đã nhận những gì so với đề xuất (theo đơn mua ghi mã báo cáo).
+        Tổng hợp nhiều báo cáo theo kỳ ở mục Hiệu quả đề xuất.
       </div>
       {open && <ReportFollowUpDialog report={open} onClose={() => setOpen(null)} onPrint={() => openPrint(reportPath(open.id))} />}
     </div>
@@ -271,6 +273,8 @@ export function ReplenishmentReportsPage() {
 
 function HistoryView({ status }: { status: ProposalStatus }) {
   const proposals = useProposals(status);
+  const outcomes = useProposalOutcomes({ from: '2000-01-01' });
+  const purchase = new Map((status === 'reported' ? outcomes.data?.lines ?? [] : []).map(x => [x.line.proposalId, x.line]));
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<ProposalRow | null>(null);
   const rows: History[] = (proposals.data ?? []).filter(p => matches(search, p.basis.sku, p.basis.productName, p.basis.supplierName, p.reportCode, p.deciderName))
@@ -278,14 +282,14 @@ function HistoryView({ status }: { status: ProposalStatus }) {
     .sort((a, b) => a.supplierName.localeCompare(b.supplierName, 'vi') || b.proposalDate.localeCompare(a.proposalDate));
   const columns: DataTableColumn<History>[] = [
     { key: 'product', header: 'Mặt hàng', render: p => <span><Code>{p.basis.sku}</Code> {p.basis.productName}</span> },
-    { key: 'date', header: 'Lập lúc', width: 104, render: p => fmtShort(p.proposalDate) },
-    { key: 'net', header: 'Tồn ròng lúc lập', numeric: true, width: 100, render: p => <b>{fmt(p.netQuantity)}</b> },
+    { key: 'date', header: 'Lập lúc', width: 84, render: p => fmtShort(p.proposalDate) },
+    { key: 'net', header: 'Tồn ròng lúc lập', numeric: true, width: 84, render: p => <b>{fmt(p.netQuantity)}</b> },
     { key: 'rop', header: 'ROP', numeric: true, width: 64, render: p => fmt(p.ropValue, 1) },
     { key: 'eoq', header: 'EOQ', numeric: true, width: 60, render: p => fmt(p.eoqValue) },
     { key: 'priority', header: 'Ưu tiên', width: 104, render: p => <PriorityChip priority={p.priority} /> },
     { key: 'qty', header: 'SL gốc → đề xuất', numeric: true, width: 130, render: p => <span>{fmt(p.baseQuantity)} → <b>{fmt(p.proposedQuantity)}</b> {p.basis.unit}</span> },
     {
-      key: 'reason', header: 'Căn cứ', width: 240,
+      key: 'reason', header: 'Căn cứ', width: status === 'reported' ? 180 : 240,
       render: p => (
         <span style={{ whiteSpace: 'normal', fontSize: 12, lineHeight: '16px', display: 'block' }}>
           {[p.adjustBasis, p.adjustReason && `Quản lý: ${p.adjustReason}`, p.rejectReason && `Lý do không đề xuất: ${p.rejectReason}`].filter(Boolean)
@@ -295,6 +299,21 @@ function HistoryView({ status }: { status: ProposalStatus }) {
       ),
     },
     { key: 'status', header: 'Trạng thái', width: 190, render: p => <span><StatusOf p={p} /><span className="vb-muted" style={{ display: 'block', fontSize: 12 }}>{p.deciderName ? `${p.deciderName} · ${fmtShort(p.decidedAt)}` : ''}</span></span> },
+    ...(status !== 'reported' ? [] : [{
+      key: 'purchase', header: 'Mua hàng', width: 150,
+      render: (p: History) => {
+        const l = purchase.get(p.id);
+        if (!l) return <span className="vb-muted">—</span>;
+        const o = OUTCOME[outcomeOf(l)];
+        const placed = l.state !== 'notOrdered' && l.state !== 'cancelled';
+        return (
+          <span>
+            <StatusBadge status={o.status} label={o.label} icon={o.icon} />
+            {placed && <span className="vb-muted" style={{ display: 'block', fontSize: 12 }}>Đặt {fmt(l.ordered)}{l.state === 'received' ? ` · nhận ${fmt(l.received)}` : ''}</span>}
+          </span>
+        );
+      },
+    } satisfies DataTableColumn<History>]),
   ];
   return (
     <>

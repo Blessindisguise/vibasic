@@ -453,4 +453,40 @@ public class DecisionTests
         var listed = (await c.Controller().Reports()).Single(x => x.Id == report.ReportId);
         Assert.Equal((1, 1), (listed.OrderedCount, listed.ReceivedCount));
     }
+
+    [Fact]
+    public async Task Proposal_outcomes_show_that_purchasing_does_not_always_follow_the_report()
+    {
+        await using var c = await Setup();
+        var outcomes = (await c.Controller().Outcomes(VnTime.Today(Now).AddDays(-DbSeeder.HistoryDays), null)).Value!;
+        var lines = outcomes.Lines.Select(x => x.Line).ToList();
+        Assert.Equal(c.Db.ReplenishmentProposals.Count(r => r.Status == ProposalStatus.Reported), lines.Count);
+        Assert.All(lines, l => Assert.NotNull(l.ProposalId));
+
+        // The seeded history has every kind of outcome: not ordered, ordered more, ordered less, delivered short,
+        // ordered days after the report, delivered later than the lead time, and done exactly as proposed.
+        var received = lines.Where(l => l.State == DecisionController.FollowUpState.Received).ToList();
+        Assert.Contains(lines, l => l.State == DecisionController.FollowUpState.NotOrdered);
+        Assert.Contains(received, l => l.Ordered > l.Proposed);
+        Assert.Contains(received, l => l.Ordered < l.Proposed);
+        Assert.Contains(received, l => l.Received < l.Ordered);
+        Assert.Contains(received, l => l.DaysToOrder >= 2);
+        Assert.Contains(received, l => l.OrderToArrive > l.LeadTimeDays + 0.5m);
+        Assert.Contains(received, l => l.Ordered == l.Proposed && l.Received == l.Ordered && l.OrderToArrive <= l.LeadTimeDays + 0.5m);
+
+        // A short delivery keeps the ordered quantity on the lot and explains the difference (UC_04 4.1).
+        var shortLine = received.First(l => l.Received < l.Ordered);
+        var lot = c.Db.GoodsReceiptDetails.Single(d => d.ReceiptId == shortLine.Orders[0].ReceiptId && d.ProductId == shortLine.ProductId);
+        Assert.Equal(shortLine.Ordered, lot.DocumentQuantity);
+        Assert.Contains("giao thiếu", lot.Note);
+
+        // The report's own follow-up gives the same line.
+        var one = outcomes.Lines.First(x => x.Line.ProductId == shortLine.ProductId && x.Line.Received < x.Line.Ordered);
+        var f = (await c.Controller().FollowUp(one.ReportId)).Value!;
+        Assert.Equal((one.Line.Ordered, one.Line.Received), f.Lines.Where(l => l.ProductId == one.Line.ProductId).Select(l => (l.Ordered, l.Received)).Single());
+
+        // The period is checked.
+        var e = await Assert.ThrowsAsync<ValidationException>(() => c.Controller().Outcomes(VnTime.Today(Now), VnTime.Today(Now).AddDays(-1)));
+        Assert.True(e.Errors.ContainsKey("from"));
+    }
 }

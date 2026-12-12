@@ -152,7 +152,7 @@ public class ReceivingTests
 
         var e = await Assert.ThrowsAsync<RuleException>(() => c.Receipts.CreateAsync(new ReceiptInput(order, null, [Line(c.Board, 30)]), c.Staff));
         Assert.Contains(r.Code, e.Message);
-        await Assert.ThrowsAsync<RuleException>(() => c.Purchases.CancelAsync(order, "Xưởng báo hết gỗ", c.Manager)); // it has a receipt
+        await Assert.ThrowsAsync<RuleException>(() => c.Purchases.CancelAsync(order, "Xưởng báo hết gỗ")); // it has a receipt
 
         await c.Receipts.SubmitAsync(r.ReceiptId, c.Staff);
         Assert.Equal(PurchaseOrderStatus.Receiving, PoStatus(c, r));
@@ -180,9 +180,10 @@ public class ReceivingTests
         e = await Assert.ThrowsAsync<ValidationException>(() => c.Purchases.RecordAsync(new PurchaseOrderInput("MH-T-01", c.Board.SupplierId, Now, [new(c.Board.SKU, 1)])));
         Assert.True(e.Errors.ContainsKey("externalCode"));
 
-        await Assert.ThrowsAsync<ValidationException>(() => c.Purchases.CancelAsync(order.PurchaseOrderId, "", c.Manager));
-        await c.Purchases.CancelAsync(order.PurchaseOrderId, "Bộ phận mua hàng hủy đơn", c.Manager);
+        await Assert.ThrowsAsync<ValidationException>(() => c.Purchases.CancelAsync(order.PurchaseOrderId, ""));
+        await c.Purchases.CancelAsync(order.PurchaseOrderId, "Bộ phận mua hàng hủy đơn");
         Assert.Equal(PurchaseOrderStatus.Cancelled, order.Status);
+        Assert.Equal(Now, order.CancelledAt);
         await Assert.ThrowsAsync<RuleException>(() =>
             c.Receipts.CreateAsync(new ReceiptInput(order.PurchaseOrderId, null, [Line(c.Board, 10)]), c.Staff));
     }

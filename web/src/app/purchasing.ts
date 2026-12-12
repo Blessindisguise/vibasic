@@ -1,10 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import type { ReceiptStatus } from './receiving';
 
 /**
  * Đơn mua hàng from the purchasing system, the input of receiving (like sales orders for issuing).
- * open = Chờ giao · receiving = Đang nhập (its receipt exists, not approved) · received = Đã nhập · cancelled = Đã hủy.
+ * open = Chờ giao · receiving = Đang nhập (its receipt exists, not approved) · received = Đã nhập · cancelled = Đã hủy
+ * (purchasing cancelled it before delivery; the warehouse cannot).
  * Each order gets exactly one receipt.
  */
 export type PurchaseOrderStatus = 'open' | 'receiving' | 'received' | 'cancelled';
@@ -39,13 +40,3 @@ export const usePurchaseOrders = (status?: PurchaseOrderStatus) => useQuery({
 export const usePurchaseOrder = (id: number) => useQuery({
   queryKey: ['purchase-orders', 'detail', id], enabled: id > 0, queryFn: () => api<PurchaseOrderRow>(`/purchase-orders/${id}`),
 });
-
-/** The purchasing system cancelled the order (the manager records it): only before a receipt was made from it. */
-export function useCancelPurchaseOrder() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
-      api<PurchaseOrderRow>(`/purchase-orders/${id}/cancel`, { method: 'POST', json: { reason } }),
-    onSuccess: () => ['purchase-orders', 'products', 'decision'].forEach(k => qc.invalidateQueries({ queryKey: [k] })),
-  });
-}

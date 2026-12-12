@@ -79,15 +79,14 @@ App không có thông báo trong app: mỗi việc cần làm hiện ở màn h�
 | Status | nvarchar(20) | Không | | Chờ giao / Đang nhập / Đã nhập / Đã hủy |
 | Note | nvarchar(500) | Có | | Ghi chú của bộ phận mua hàng |
 | ReportId | int | Có | FK → ReplenishmentReport | Báo cáo đề xuất mà bộ phận mua hàng đặt theo (gửi kèm mã DX-…). NULL khi đơn không xuất phát từ báo cáo (đặt định kỳ, hàng mới) |
-| CancelReason | nvarchar(255) | Có | | Lý do hủy |
-| CancelledAt | datetime2 | Có | | Thời điểm hủy |
-| CancelledBy | int | Có | FK → User | Quản lý ghi nhận việc hủy |
+| CancelReason | nvarchar(255) | Có | | Lý do hủy do bộ phận mua hàng gửi kèm |
+| CancelledAt | datetime2 | Có | | Thời điểm hệ thống nhận tin hủy đơn |
 
 Ý nghĩa trạng thái:
 - **Chờ giao:** chưa có phiếu nhập; nhân viên lập phiếu từ đơn khi hàng về.
 - **Đang nhập:** đã có phiếu nhập nhưng phiếu chưa được duyệt (đang nhập kho, chờ duyệt hoặc bị từ chối để sửa).
 - **Đã nhập:** phiếu nhập đã duyệt. Hủy duyệt phiếu thì đơn trở về Đang nhập.
-- **Đã hủy:** bộ phận mua hàng hủy đơn trước khi giao; chỉ hủy được đơn Chờ giao.
+- **Đã hủy:** bộ phận mua hàng hủy đơn với nhà cung cấp trước khi giao và báo sang; chỉ hủy được đơn Chờ giao. Kho không tự hủy đơn mua, nên bảng không ghi người hủy.
 
 Số lượng của các đơn Chờ giao và Đang nhập được hiển thị là **hàng đang về** ở màn Đề xuất bổ sung và Cảnh báo tồn kho, để tham khảo; tồn ròng (Q8) không tính phần này.
 
@@ -420,7 +419,7 @@ Quản lý lập báo cáo từ các đề xuất đã chọn để gửi bên m
 ![Phiếu nhập kho](anh-giao-dien/20-ql-nhap-kho.png)
 *Bảng: GoodsReceipt, PurchaseOrder (mã đơn mua), Supplier, User.*
 
-**Đơn mua hàng** (nút "Đơn mua hàng" ở màn Phiếu nhập kho): mọi đơn mua, trạng thái, phiếu nhập lập từ đơn; hủy đơn còn chờ giao.
+**Đơn mua hàng** (nút "Đơn mua hàng" ở màn Phiếu nhập kho): mọi đơn mua, trạng thái, phiếu nhập lập từ đơn, lý do hủy của đơn bộ phận mua hàng đã hủy (chỉ xem).
 *Bảng: PurchaseOrder, PurchaseOrderDetail, GoodsReceipt.*
 
 **Chi tiết phiếu nhập**

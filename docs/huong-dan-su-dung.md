@@ -36,7 +36,7 @@ Tài khoản mẫu (mật khẩu `Vibasic@123`):
 
 - **Theo dõi:** Tổng quan, Cảnh báo tồn kho, Đề xuất bổ sung.
 - **Nghiệp vụ:** Chờ duyệt, Phiếu nhập kho, Phiếu xuất kho, Tra cứu lô, Kiểm kê, Biên bản bất thường.
-- **Phân tích:** Báo cáo.
+- **Phân tích:** Báo cáo, Hiệu quả đề xuất.
 - **Danh mục:** Hàng hóa, Nhà cung cấp, Tài khoản.
 
 ### Việc cần làm ở đâu
@@ -93,7 +93,7 @@ Lô "Tạm cách ly" và "Đã khóa" **không được xuất** và không tín
 | Chờ giao | Chưa có phiếu nhập. Hiện ở tab Đơn mua chờ giao của nhân viên. Số lượng tính là **hàng đang về** (chỉ để tham khảo, không vào tồn ròng). |
 | Đang nhập | Đã lập phiếu nhập, phiếu chưa được duyệt (đang nhập kho, chờ duyệt hoặc bị từ chối để sửa). Vẫn tính là hàng đang về. |
 | Đã nhập | Phiếu nhập đã duyệt; hàng đã vào tồn. Hủy duyệt phiếu thì đơn trở về Đang nhập. |
-| Đã hủy | Bộ phận mua hàng hủy đơn trước khi giao. Chỉ hủy được đơn Chờ giao. |
+| Đã hủy | Bộ phận mua hàng hủy đơn với nhà cung cấp trước khi giao và báo sang hệ thống; kho không tự hủy đơn mua. Chỉ đơn Chờ giao mới hủy được. |
 
 **Lô**
 
@@ -320,8 +320,8 @@ Gom mọi chứng từ chờ duyệt theo ba loại: phiếu nhập, phiếu ki�
 
 **Đơn mua hàng** (nút **Đơn mua hàng** trên màn Phiếu nhập kho)
 - Liệt kê mọi đơn mua do bộ phận mua hàng gửi sang, lọc theo trạng thái, tìm theo mã đơn, nhà cung cấp, mã hàng hoặc mã phiếu nhập. Bấm vào đơn đã có phiếu để mở phiếu nhập.
-- **Hủy đơn mua:** chỉ với đơn Chờ giao, bắt buộc ghi lý do. Dùng khi bộ phận mua hàng đã hủy đơn với nhà cung cấp.
-- Đơn mua vào hệ thống qua API (`POST /api/purchase-orders`); tạm thời dùng quyền Quản lý thay cho khóa tích hợp với hệ thống mua hàng.
+- Màn này chỉ để xem. Kho không tạo và không hủy đơn mua: đơn mua do bộ phận mua hàng quyết định. Đơn Đã hủy hiện thời điểm hủy và lý do bộ phận mua hàng gửi kèm.
+- Đơn mua và việc hủy đơn vào hệ thống qua API (`POST /api/purchase-orders`, `POST /api/purchase-orders/{id}/cancel` kèm lý do, chỉ với đơn Chờ giao); tạm thời dùng quyền Quản lý thay cho khóa tích hợp với hệ thống mua hàng.
 
 **Phiếu xuất kho** (không cần duyệt; quản lý theo dõi ở màn Phiếu xuất kho)
 - **Gỡ người lấy hàng:** người đó không quét tiếp được. Các mã đã quét giữ nguyên; nhân viên khác nhận phiếu sẽ lấy tiếp. Quản lý báo trực tiếp cho người bị gỡ để bàn giao hàng đã lấy.
@@ -389,7 +389,7 @@ Gom mọi chứng từ chờ duyệt theo ba loại: phiếu nhập, phiếu ki�
   - Tồn ròng vượt ROP trước khi Quản lý xử lý thì đề xuất tự **Đã đóng**.
 - **Đã lập báo cáo:**
   - Số liệu và số lượng giữ nguyên như lúc lập báo cáo. Đây là trạng thái cuối.
-  - Hệ thống **không** nối đề xuất với phiếu nhập: số lượng mua thực tế có thể khác đề xuất.
+  - Đề xuất chỉ nối với việc mua hàng qua đơn mua ghi mã báo cáo. Bộ phận mua hàng có thể đặt nhiều hơn, ít hơn, đặt muộn hoặc không đặt; xem kết quả ở cột **Mua hàng** của tab Đã lập báo cáo và ở mục menu **Hiệu quả đề xuất**.
   - Trong **L + 3 ngày** kể từ lúc lập báo cáo, mặt hàng không có đề xuất mới, để hàng có thể đang về không bị đề xuất trùng. Sau đó, nếu tồn ròng vẫn ≤ ROP thì có đề xuất mới (hệ thống kiểm tra mỗi ngày lúc 02:00 và mỗi khi tồn kho thay đổi).
 - **Không đề xuất:**
   - Bắt buộc ghi lý do.
@@ -411,7 +411,8 @@ Gom mọi chứng từ chờ duyệt theo ba loại: phiếu nhập, phiếu ki�
   - Cột **Thực hiện (mua hàng)**: bao nhiêu đề xuất của báo cáo đã được đặt mua, bao nhiêu đã nhận hàng.
   - Bấm vào một báo cáo để mở **Thực hiện báo cáo**: từng mặt hàng có số đề xuất, số đã đặt (lệch bao nhiêu so với đề xuất), các đơn mua và phiếu nhập liên quan, số đã nhận, hàng về sau bao nhiêu ngày so với thời gian giao hàng L, và trạng thái: Chưa đặt / Đã đặt, chờ giao / Đang nhập / Đã nhận / Đơn đã hủy. Hàng bộ phận mua hàng đặt gộp thêm (không có trong đề xuất) hiện kèm ghi chú "đặt gộp".
   - Một đơn mua được tính cho báo cáo khi bộ phận mua hàng ghi mã báo cáo (`reportCode`) lúc gửi đơn. Hàng về trễ hơn L nhiều lần là dấu hiệu nên xem lại L của mặt hàng ở màn Hàng hóa.
-  - Tab **Đã lập báo cáo** thì liệt kê từng đề xuất (mỗi mặt hàng một dòng) đã nằm trong một báo cáo nào đó, kèm mã báo cáo.
+  - Tab **Đã lập báo cáo** thì liệt kê từng đề xuất (mỗi mặt hàng một dòng) đã nằm trong một báo cáo nào đó, kèm mã báo cáo. Cột **Mua hàng** cho biết kết quả của từng đề xuất: Chưa đặt mua / Chờ hàng về / Giao thiếu / Giao trễ / Nhận đủ, đúng hạn / Đơn đã hủy, kèm số đã đặt và đã nhận.
+  - Nút **Hiệu quả đề xuất** ở màn Báo cáo đề xuất mở mục menu cùng tên (mục 4.8), tổng hợp theo kỳ.
 - Các tab còn lại xem đề xuất đã xử lý cùng căn cứ lúc lập và căn cứ hiện tại. Đề xuất đã lập báo cáo có mã báo cáo; bấm mã để mở bản in.
 
 ### 4.5 Biên bản bất thường
@@ -473,7 +474,22 @@ Biên bản cũ lập trước khi hệ thống ghi mã từng sản phẩm lỗ
 - Nhập tính theo ngày duyệt phiếu nhập, xuất theo ngày giao hàng, điều chỉnh theo ngày duyệt phiếu kiểm kê.
 - Số chứng từ là số phiếu có mặt hàng đó. Một phiếu có thể gồm nhiều mặt hàng nên không cộng dồn.
 
-### 4.8 Danh mục
+### 4.8 Hiệu quả đề xuất
+
+Mục riêng trong nhóm **Phân tích** của menu, tách khỏi Báo cáo vì nó đánh giá việc ra quyết định chứ không thống kê tồn kho.
+
+- Gồm các đề xuất nằm trong báo cáo đề xuất lập trong kỳ (mặc định 12 tuần gần nhất), lọc thêm được theo nhóm hàng, mặt hàng. Mỗi đề xuất một dòng, so với đơn mua ghi mã báo cáo đó và phiếu nhập của đơn.
+- Bốn chỉ số:
+  - **Đề xuất được đặt mua**: tỷ lệ đề xuất có đơn mua (không tính đơn đã hủy).
+  - **Số lượng đặt so với đề xuất**: tổng số đặt ÷ tổng số đề xuất của các đề xuất đã đặt; kèm số đề xuất đặt nhiều hơn, ít hơn.
+  - **Đặt mua sau báo cáo**: số ngày trung bình từ lúc lập báo cáo tới lúc đặt; "đặt muộn" khi từ 1 ngày trở lên.
+  - **NCC giao đúng hạn**: tỷ lệ lần giao có thời gian từ lúc đặt tới lúc lập phiếu nhập không quá L + 0,5 ngày; kèm số lần giao thiếu so với đơn.
+- Lọc nhanh theo kết quả: Chưa đặt mua, Đặt nhiều hơn, Đặt ít hơn, Đặt muộn, Giao trễ, Giao thiếu. Bấm một ô chỉ số cũng lọc theo kết quả tương ứng.
+- Cuối báo cáo ghi số mặt hàng bộ phận mua hàng đặt gộp thêm (không có trong đề xuất). Xuất Excel (CSV) có thêm mã các đơn mua.
+- Đọc báo cáo: nhiều đề xuất không được đặt hoặc bị cắt số lượng là dấu hiệu nên xem lại tham số (chi phí, L) hoặc quy trình mua; nhà cung cấp hay giao trễ hơn L thì nên tăng L của mặt hàng ở màn Hàng hóa để ROP và tồn an toàn phản ánh đúng.
+- Lọc thêm được theo nhà cung cấp, để so nhà cung cấp nào hay giao trễ, giao thiếu.
+
+### 4.9 Danh mục
 
 **Hàng hóa**
 - Mỗi hàng hóa cần một **nhóm hàng** và một **nhà cung cấp chính**. Thêm nhóm hàng hoặc nhà cung cấp trước nếu chưa có.
