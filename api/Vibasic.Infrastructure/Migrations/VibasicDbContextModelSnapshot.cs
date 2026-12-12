@@ -591,9 +591,6 @@ namespace Vibasic.Infrastructure.Migrations
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<int?>("CancelledBy")
-                        .HasColumnType("int");
-
                     b.Property<DateOnly?>("ExpectedDate")
                         .HasColumnType("date");
 
@@ -622,8 +619,6 @@ namespace Vibasic.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("PurchaseOrderId");
-
-                    b.HasIndex("CancelledBy");
 
                     b.HasIndex("ExternalCode")
                         .IsUnique();
@@ -1348,11 +1343,6 @@ namespace Vibasic.Infrastructure.Migrations
 
             modelBuilder.Entity("Vibasic.Domain.PurchaseOrder", b =>
                 {
-                    b.HasOne("Vibasic.Domain.User", "Canceller")
-                        .WithMany()
-                        .HasForeignKey("CancelledBy")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Vibasic.Domain.ReplenishmentReport", "Report")
                         .WithMany()
                         .HasForeignKey("ReportId")
@@ -1363,8 +1353,6 @@ namespace Vibasic.Infrastructure.Migrations
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("Canceller");
 
                     b.Navigation("Report");
 

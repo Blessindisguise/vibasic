@@ -254,7 +254,7 @@ public static class DemoScenarios
         {
             var po = await NewPurchase(today.AddDays(3), null, ("KHA-04", 30));
             Tick();
-            await purchases.CancelAsync(po, "Hàng chậm bán, bộ phận mua hàng hủy đơn để giảm tồn.", manager);
+            await purchases.CancelAsync(po, "Hàng chậm bán, bộ phận mua hàng hủy đơn để giảm tồn.");
         });
 
         // A report purchasing has acted on in part: one proposal ordered (rounded up, with another product added to the same

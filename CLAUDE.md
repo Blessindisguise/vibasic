@@ -10,7 +10,7 @@ Sơ đồ trong `docs/`: sơ đồ lớp (`so-do-lop.puml`, `so-do-lop.mmd`) và
 
 - **API** (ASP.NET Core 8, EF Core 8, SQL Server): `cd api; dotnet run --project Vibasic.Api --launch-profile http`, cổng 5030. Ở môi trường Development, API tự áp migration và tự seed khi DB còn trống.
 - **Web** (React 18, Vite, TypeScript, TanStack Query): `cd web; npm run dev -- --host`, cổng 5173; Vite chuyển `/api` sang cổng 5030.
-- **Test API:** `cd api; dotnet test Vibasic.Tests`. Hiện có 100 test chạy trên InMemory DB, phải qua hết.
+- **Test API:** `cd api; dotnet test Vibasic.Tests`. Hiện có 101 test chạy trên InMemory DB, phải qua hết.
 - **Kiểm tra web:** `cd web; npm run build; npm run lint`. Lint có sẵn khoảng 19 cảnh báo `react-refresh/only-export-components` từ trước; yêu cầu là 0 lỗi.
 - **Máy không có LocalDB:** đặt biến môi trường user `ConnectionStrings__Vibasic` trỏ tới SQL Server khác (ví dụ `Server=.\SQLEXPRESS;Database=Vibasic;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True`). Không sửa `appsettings.json` trong repo vì máy khác vẫn dùng LocalDB.
 - **Nạp lại dữ liệu demo** (xóa hết dữ liệu): dừng API, chạy `cd api; dotnet tool restore; dotnet ef database drop -f -p Vibasic.Infrastructure -s Vibasic.Api`, rồi chạy lại API. Log phải có dòng `[demo seed] Tình huống demo: N bước xong, 0 bước bỏ qua.`
@@ -44,9 +44,9 @@ Chi tiết ở `docs/`. Ít nhất phải nhớ:
   - Một đơn chỉ có một phiếu (UNIQUE `GoodsReceipt.PurchaseOrderId`). Nhà cung cấp và mặt hàng lấy theo đơn.
   - Lệch số đặt thì phải có ghi chú chênh lệch. Mặt hàng chưa giao thì ghi lý do ở ghi chú phiếu, và không tạo lô.
   - `DocumentQuantity` của lô là số đặt mua (chỉ lưu khi khác số nhận).
-  - Trạng thái đơn đi theo phiếu: Chờ giao → Đang nhập → Đã nhập. Hủy duyệt phiếu thì đơn về Đang nhập. Chỉ hủy được đơn Chờ giao.
+  - Trạng thái đơn đi theo phiếu: Chờ giao → Đang nhập → Đã nhập. Hủy duyệt phiếu thì đơn về Đang nhập. Chỉ hủy được đơn Chờ giao, và việc hủy do hệ thống mua hàng gửi sang (`POST /api/purchase-orders/{id}/cancel`): giao diện kho không có nút hủy đơn mua, bảng không có `CancelledBy`.
   - Hàng của đơn chưa nhập chỉ hiển thị là "Đang về" (`Basis.Incoming`), không tính vào tồn ròng Q8.
-  - Đơn mua có thể ghi báo cáo đề xuất đã đặt theo (`PurchaseOrder.ReportId`, gửi `reportCode`; NULL được). Màn "Thực hiện" của báo cáo (`GET /api/replenishment-reports/{id}/follow-up`) so đề xuất với dòng đơn mua theo mặt hàng. Q10 (L + 3 ngày) giữ nguyên.
+  - Đơn mua có thể ghi báo cáo đề xuất đã đặt theo (`PurchaseOrder.ReportId`, gửi `reportCode`; NULL được). Màn "Thực hiện" của báo cáo (`GET /api/replenishment-reports/{id}/follow-up`) so đề xuất với dòng đơn mua theo mặt hàng. Màn "Hiệu quả đề xuất" (mục menu riêng `/ql/hieu-qua-de-xuat`, `GET /api/reports/proposal-outcomes`) dùng chung phép so này cho mọi đề xuất trong kỳ; cột "Mua hàng" ở tab Đã lập báo cáo cũng lấy từ đó. Q10 (L + 3 ngày) giữ nguyên.
   - Test lập phiếu nhập thì tạo đơn mua trước (`TestStock.PurchaseAsync`).
 - Phiếu xuất không qua bước duyệt. FIFO xếp theo ngày phiếu nhập, rồi `ReceiptDetailId`. Mỗi lúc chỉ một nhân viên giữ một phiếu xuất.
 - **Lấy hàng** có bốn cách:
@@ -68,5 +68,5 @@ Chi tiết ở `docs/`. Ít nhất phải nhớ:
 - Tên và địa chỉ kho (Long Biên, Hà Nội) nằm ở hai chỗ phải giữ khớp nhau: `DbSeeder.Warehouse` (server) và `web/src/app/warehouse.ts` (tiêu đề màn hình, đầu chứng từ in). Dữ liệu mẫu dùng tên doanh nghiệp hư cấu, địa chỉ ở Hà Nội và Bắc Ninh.
 - `Seed/DemoScenarios.cs` dựng các việc đang dở của hôm nay bằng chính các service, để mọi trạng thái đều có mẫu khi demo. Chỉ `Program.cs` gọi bước này, khi DB vừa được tạo; test không gọi. Bước nào lỗi thì ghi log rồi bỏ qua.
 - Thêm trạng thái hoặc luồng mới thì thêm tình huống tương ứng vào `DemoScenarios`, rồi nạp lại DB để kiểm tra "0 bước bỏ qua".
-- `docs/script-thuyet-trinh.md` là script thuyết trình bảo vệ (≈ 15 phút, theo 19 slide), trong đó phần 4 là demo 7–8 phút. Phần demo ghi đúng tên nút trên giao diện và dùng hàng, đơn, lô của dữ liệu mẫu. Đổi tên nút hoặc đổi dữ liệu demo thì sửa phần demo theo. Lời nói phải khớp báo cáo khóa luận: hai vai trò dùng máy tính (không nói tablet), đơn hàng vào qua giao diện nhận đơn nhưng chưa nối hệ thống bán hàng.
+- `docs/script-thuyet-trinh.md` là script thuyết trình bảo vệ (≈ 15 phút, theo 22 slide), trong đó phần 4 là demo 7–8 phút. Phần demo ghi đúng tên nút trên giao diện và dùng hàng, đơn, lô của dữ liệu mẫu. Đổi tên nút hoặc đổi dữ liệu demo thì sửa phần demo theo. Lời nói phải khớp báo cáo khóa luận: hai vai trò dùng máy tính (không nói tablet), đơn hàng vào qua giao diện nhận đơn nhưng chưa nối hệ thống bán hàng.
 - Tài khoản mẫu, mật khẩu `Vibasic@123`: `quanly` (Quản lý), `nhanvien1`, `nhanvien2` (Nhân viên kho).

@@ -54,13 +54,15 @@ Có hai vai trò, đều dùng app qua trình duyệt trên máy tính:
 
 **Báo cáo:** tổng quan kho, báo cáo tồn kho, báo cáo nhập – xuất – tồn; in được và xuất CSV.
 
+**Hiệu quả đề xuất** (mục menu riêng): tỷ lệ đề xuất được đặt mua, số lượng đặt so với đề xuất, thời gian từ báo cáo tới lúc đặt, tỷ lệ nhà cung cấp giao đúng hạn L và giao đủ; lọc theo kỳ, nhà cung cấp, mặt hàng; xuất CSV.
+
 ## Công nghệ
 
 | Phần | Công nghệ |
 |---|---|
 | `api/` | ASP.NET Core 8 Web API, Entity Framework Core 8, SQL Server, JWT, BCrypt, Cronos (job định kỳ), Swagger |
 | `web/` | React 18, TypeScript, Vite, React Router, TanStack Query, JsBarcode; style bằng design system riêng (`design-system/vibasic-design`) |
-| Kiểm thử | xUnit trên EF Core InMemory (100 test), ESLint |
+| Kiểm thử | xUnit trên EF Core InMemory (101 test), ESLint |
 | Tài liệu | UML (PlantUML, Mermaid), từ điển dữ liệu, hướng dẫn sử dụng |
 
 ## Kiến trúc
@@ -78,7 +80,7 @@ Web gọi API qua `/api/...`. Khi chạy dev, Vite chuyển các lời gọi nà
 | `Vibasic.Domain` | 22 lớp dữ liệu (`Entities.cs`) và trạng thái (`Enums.cs`). Trạng thái lưu trong DB bằng nhãn tiếng Việt, ví dụ "Chờ lấy hàng". |
 | `Vibasic.Infrastructure` | Toàn bộ quy tắc nghiệp vụ, mỗi nhóm một service: `Receiving` (nhập kho), `Issuing` (xuất kho FIFO, hủy đơn), `Stocktaking` (kiểm kê), `Abnormal` (biên bản bất thường), `Decision` (ROP, EOQ, cảnh báo, đề xuất), `Catalog` (danh mục). Kèm `VibasicDbContext`, `CodeGenerator` (mã phiếu, mã lô, mã sản phẩm), `Migrations` và `Seed` (dữ liệu mẫu). |
 | `Vibasic.Api` | `Controllers/` nhận yêu cầu, kiểm tra vai trò rồi gọi service. `Auth/` cấp JWT. `ReplenishmentJob` là job nền tính lại ROP, EOQ hằng tuần. `Program.cs` tự áp migration khi khởi động. |
-| `Vibasic.Tests` | 100 test xUnit cho các quy tắc nghiệp vụ. |
+| `Vibasic.Tests` | 101 test xUnit cho các quy tắc nghiệp vụ. |
 
 **Một số cách làm trong code**
 - Controller không chứa logic. Mọi thay đổi tồn kho đi qua service, và sau khi lưu, service gọi `ReplenishmentService.CheckAsync` để mở hoặc đóng cảnh báo, đề xuất theo tồn ròng mới.
@@ -187,7 +189,7 @@ Dữ liệu mẫu được sinh lùi từ ngày chạy seed nên luôn còn mớ
   - đề xuất được tạo khi tồn ròng ≤ ROP. Quản lý mẫu lập báo cáo (có lúc sửa số lượng) hoặc loại đề xuất, và hàng về sau thời gian giao hàng.
   - Tổng cộng khoảng 30 phiếu nhập, gần 8.000 sản phẩm có mã riêng, khoảng 175 phiếu xuất và 25 đề xuất ở đủ các trạng thái. Đề xuất của 5 ngày gần nhất để trống cho người dùng tự xem xét.
 - Mỗi phiếu nhập trong lịch sử có một đơn mua hàng "Đã nhập", đặt trước ngày nhập một khoảng bằng thời gian giao hàng.
-- Đơn mua của hàng đặt theo báo cáo đề xuất ghi mã báo cáo đó; hàng đặt mà chưa tới ngày về là đơn "Chờ giao".
+- Đơn mua của hàng đặt theo báo cáo đề xuất ghi mã báo cáo đó; hàng đặt mà chưa tới ngày về là đơn "Chờ giao". Bộ phận mua hàng mẫu không phải lúc nào cũng làm đúng đề xuất: lần lượt đặt đúng, đặt nhiều hơn (kèm đặt gộp mặt hàng khác), đặt ít hơn, đặt muộn 2 ngày, không đặt; nhà cung cấp có lần giao trễ 3 ngày hoặc giao thiếu 30%. Nhờ vậy báo cáo hiệu quả đề xuất có đủ các trường hợp.
 - **27 tình huống đang dở của hôm nay** (`Seed/DemoScenarios.cs`), dựng bằng chính các service nghiệp vụ để mọi trạng thái đều có mẫu:
   - **Đơn mua hàng:** 3 đơn chờ giao của 3 nhà cung cấp (đơn Gỗ keo Phú Thịnh MUO-01 ×20 dùng khi demo nhập kho), 1 đơn đã hủy.
   - **Báo cáo đề xuất đã chuyển mua hàng một phần:** 2 đề xuất, một đã đặt (làm tròn theo thùng, đặt gộp thêm một mặt hàng), một chưa đặt.
@@ -210,7 +212,7 @@ Các tình huống demo chỉ chạy khi API vừa tạo DB mới, không chạy
 ## Kiểm thử
 
 ```powershell
-cd api; dotnet test Vibasic.Tests      # 100 test quy tắc nghiệp vụ
+cd api; dotnet test Vibasic.Tests      # 101 test quy tắc nghiệp vụ
 cd web; npm run build; npm run lint    # kiểm tra kiểu TypeScript, build, lint
 ```
 

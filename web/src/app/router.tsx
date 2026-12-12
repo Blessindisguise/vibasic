@@ -36,6 +36,7 @@ import { ReportDetail } from '../features/abnormal/ReportDetail';
 import { AlertsPage } from '../features/decision/AlertsPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { ProposalOutcomesPage } from '../features/reports/ProposalOutcomesPage';
 import { ProposalsPage, ReplenishmentReportsPage } from '../features/decision/ProposalsPage';
 
 function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
@@ -110,6 +111,7 @@ const reportScreen = (role: Role, base: string): Screen => ([first]) => {
 const MANAGER_SCREENS: Record<string, Screen> = {
   'tong-quan': () => <DashboardPage />,
   'bao-cao': () => <ReportsPage />,
+  'hieu-qua-de-xuat': () => <ProposalOutcomesPage />,
   'cho-duyet': () => <ApprovalsPage />,
   'canh-bao': () => <AlertsPage />,
   'de-xuat': ([first]) => (!first ? <ProposalsPage /> : first === 'bao-cao' ? <ReplenishmentReportsPage /> : <Navigate to="/ql/de-xuat" replace />),

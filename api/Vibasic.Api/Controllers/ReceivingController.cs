@@ -152,7 +152,8 @@ public class ReceiptsController(VibasicDbContext db, ReceiptService receipts) : 
 
 /// <summary>
 /// Đơn mua hàng: the input of receiving, pushed by the purchasing system (like sales orders for issuing). Staff list the
-/// orders waiting for delivery to make their receipt; the manager follows them and records a cancellation.
+/// orders waiting for delivery to make their receipt; the manager follows them. Orders and their cancellation both come
+/// from the purchasing system: nobody in the warehouse cancels one.
 /// </summary>
 [ApiController]
 [Route("api/purchase-orders")]
@@ -185,9 +186,10 @@ public class PurchaseOrdersController(VibasicDbContext db, PurchaseOrderService 
     [HttpPost, Authorize(Policy = Policies.Manager)]
     public async Task<OrderRow> Create(PurchaseOrderInput input) => (await Get((await orders.RecordAsync(input)).PurchaseOrderId)).Value!;
 
+    /// <summary>The purchasing system cancelled the order with the supplier. Same stand-in as <see cref="Create"/>; no screen calls it.</summary>
     [HttpPost("{id:int}/cancel"), Authorize(Policy = Policies.Manager)]
     public async Task<OrderRow> Cancel(int id, ReasonInput input) =>
-        (await Get((await orders.CancelAsync(id, input.Reason, User.UserId())).PurchaseOrderId)).Value!;
+        (await Get((await orders.CancelAsync(id, input.Reason)).PurchaseOrderId)).Value!;
 
     private static IQueryable<OrderRow> Rows(IQueryable<PurchaseOrder> source) => source.Select(o => new OrderRow(
         o.PurchaseOrderId, o.ExternalCode, o.SupplierId, o.Supplier.SupplierName, o.OrderDate, o.ExpectedDate, o.Status, o.Note,

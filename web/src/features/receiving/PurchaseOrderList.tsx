@@ -1,16 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, DataTable, EmptyState, SearchField, type DataTableColumn } from '../../design';
-import { ConfirmDialog } from '../../app/ConfirmDialog';
 import { fmt, fmtDate, fmtDateTime } from '../../app/format';
 import { Segmented } from '../../app/Segmented';
 import { Code, ListError, Loading } from '../../app/ui';
 import { matches } from '../../app/text';
 import { suggestFrom } from '../../app/suggest';
-import { useToast } from '../../app/toast';
 import { PurchaseOrderStatusBadge, ReceiptStatusBadge } from '../../app/statusBadges';
 import {
-  PURCHASE_SEARCH_PLACEHOLDER, PURCHASE_STATUS_OPTIONS, purchaseOrderSearchFields, useCancelPurchaseOrder, usePurchaseOrders,
+  PURCHASE_SEARCH_PLACEHOLDER, PURCHASE_STATUS_OPTIONS, purchaseOrderSearchFields, usePurchaseOrders,
   type PurchaseOrderRow, type PurchaseOrderStatus,
 } from '../../app/purchasing';
 
@@ -84,15 +82,15 @@ export function OpenPurchaseOrders() {
   );
 }
 
-/** Manager "Phiếu nhập kho" → "Đơn mua hàng": every order from the purchasing system, its receipt, and cancelling one. */
+/**
+ * Manager "Phiếu nhập kho" → "Đơn mua hàng": every order from the purchasing system and its receipt. Read only: orders and
+ * their cancellation come from purchasing, the warehouse only receives against them.
+ */
 export function PurchaseOrderListPage({ basePath }: { basePath: string }) {
   const nav = useNavigate();
-  const toast = useToast();
   const all = usePurchaseOrders();
-  const cancel = useCancelPurchaseOrder();
   const [status, setStatus] = useState<PurchaseOrderStatus | ''>('');
   const [search, setSearch] = useState('');
-  const [cancelling, setCancelling] = useState<PurchaseOrderRow | null>(null);
   const rows = useMemo(() => (all.data ?? []).filter(o => (!status || o.status === status) && matches(search, ...purchaseOrderSearchFields(o))), [all.data, status, search]);
   const count = (s: PurchaseOrderStatus) => (all.data ?? []).filter(o => o.status === s).length;
   const suggestions = suggestFrom(all.data, search, purchaseOrderSearchFields, o => ({
@@ -121,16 +119,10 @@ export function PurchaseOrderListPage({ basePath }: { basePath: string }) {
           </button>
         )
         : o.status === 'cancelled'
-          ? <span className="vb-muted" title={o.cancelReason}>Hủy {o.cancelledAt ? fmtDateTime(o.cancelledAt) : ''}</span>
+          ? <span className="vb-muted" style={{ whiteSpace: 'normal' }}>Hủy {o.cancelledAt ? fmtDateTime(o.cancelledAt) : ''}{o.cancelReason ? `: ${o.cancelReason}` : ''}</span>
           : <span className="vb-muted">Chưa giao</span>),
     },
     { key: 'status', header: 'Trạng thái', width: 130, render: o => <PurchaseOrderStatusBadge status={o.status} /> },
-    {
-      key: 'actions', header: '', width: 100, align: 'right',
-      render: o => o.status === 'open' && (
-        <Button size="sm" variant="danger-outline" onClick={e => { e.stopPropagation(); setCancelling(o); }}>Hủy đơn</Button>
-      ),
-    },
   ];
 
   return (
@@ -149,7 +141,8 @@ export function PurchaseOrderListPage({ basePath }: { basePath: string }) {
         />
       </div>
       <div className="vb-muted">
-        Đơn mua do bộ phận mua hàng gửi sang. Nhân viên kho lập phiếu nhập từ đơn khi hàng về; mỗi đơn mua chỉ có một phiếu nhập.
+        Đơn mua do bộ phận mua hàng gửi sang; đơn bị hủy cũng do bộ phận mua hàng báo sang, kho không tự hủy đơn.
+        Nhân viên kho lập phiếu nhập từ đơn khi hàng về; mỗi đơn mua chỉ có một phiếu nhập.
       </div>
       {all.isPending ? <Loading /> : all.isError ? <ListError onRetry={() => all.refetch()} /> : (
         <DataTable
@@ -158,18 +151,6 @@ export function PurchaseOrderListPage({ basePath }: { basePath: string }) {
           empty={search || status
             ? <EmptyState icon="search" title="Không tìm thấy đơn mua phù hợp" />
             : <EmptyState icon="truck" title="Chưa có đơn mua hàng" />}
-        />
-      )}
-      {cancelling && (
-        <ConfirmDialog busy={cancel.isPending}
-          open tone="danger" requireReason title={`Hủy đơn mua ${cancelling.code}?`}
-          description={`${cancelling.supplierName} · ${fmt(cancelling.totalQuantity)} sản phẩm. Ghi nhận việc bộ phận mua hàng đã hủy đơn với nhà cung cấp.`}
-          reasonLabel="Lý do hủy" confirmLabel="Hủy đơn mua"
-          onConfirm={reason => cancel.mutate({ id: cancelling.id, reason }, {
-            onSuccess: () => { toast({ tone: 'info', title: `Đã hủy đơn mua ${cancelling.code}` }); setCancelling(null); },
-            onError: e => { toast({ tone: 'danger', title: 'Không hủy được đơn mua', message: e.message }); setCancelling(null); },
-          })}
-          onCancel={() => setCancelling(null)}
         />
       )}
     </div>

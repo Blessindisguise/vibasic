@@ -11,8 +11,9 @@ namespace Vibasic.Infrastructure.Seed;
 /// and <see cref="ReplenishmentService.Evaluate"/>): orders arrive the afternoon before they are issued (FIFO) and delivered,
 /// ROP/EOQ are recalculated every Monday 02:00 from the ordered quantities of the last 4 weeks, and every change of stock or
 /// open orders opens or closes the low-stock alert and the proposal. A scripted manager puts proposals in a report each morning
-/// (sometimes with a changed quantity), leaves them out, or lets them close; purchasing then orders outside the system and the
-/// goods arrive after the lead time on an ordinary receipt. Proposals of the last few days are left for the user to decide.
+/// (sometimes with a changed quantity), leaves them out, or lets them close; purchasing then places a purchase order citing the
+/// report, not always as proposed (<see cref="Purchasing"/>), and the goods arrive after the lead time, sometimes late or short.
+/// Proposals of the last few days are left for the user to decide.
 /// </para>
 /// </summary>
 public static class DbSeeder
@@ -106,6 +107,24 @@ public static class DbSeeder
         new(Act.Report, 1),
     ];
 
+    // ---- What purchasing did with each proposal put in a report, taken in turn. The report is only a suggestion: purchasing
+    // may order more or less, order late, or not at all, and the supplier may deliver late or short. ----
+    private enum Buy { AsProposed, More, Less, LateOrder, LateSupplier, Short, Skip }
+    /// <param name="Days">LateOrder: days from the report to the order. LateSupplier: days the delivery came after the lead time.</param>
+    private record Purchase(Buy Buy, int Days = 0);
+
+    private static readonly Purchase[] Purchasing =
+    [
+        new(Buy.AsProposed),
+        new(Buy.More),
+        new(Buy.LateSupplier, 3),
+        new(Buy.AsProposed),
+        new(Buy.Less),
+        new(Buy.Short),
+        new(Buy.LateOrder, 2),
+        new(Buy.Skip),
+    ];
+
     /// <summary>Where a wholesale order leaves a product's net stock (Q12).</summary>
     private enum Target { Urgent, Order, Watch }
 
@@ -137,8 +156,15 @@ public static class DbSeeder
         public ReplenishmentProposal? Pending => Proposals.FirstOrDefault(r => r.Status == ProposalStatus.Pending);
     }
 
+    /// <param name="Qty">Quantity delivered.</param>
+    /// <param name="Note">Note of the receipt (the first arrival of the delivery gives it).</param>
     /// <param name="Report">The replenishment report purchasing ordered these goods from, if any.</param>
-    private record Arrival(int Day, P P, int Qty, string Note, ReplenishmentReport? Report = null);
+    /// <param name="Ordered">Quantity on the purchase order when the supplier delivered a different one.</param>
+    /// <param name="OrderedAt">When purchasing placed the order; by default two hours after the report.</param>
+    /// <param name="LotNote">Ghi chú chênh lệch of the lot when <paramref name="Ordered"/> is set.</param>
+    /// <param name="OrderNote">Purchasing's note on the purchase order.</param>
+    private record Arrival(int Day, P P, int Qty, string Note, ReplenishmentReport? Report = null, int? Ordered = null,
+        DateTime? OrderedAt = null, string? LotNote = null, string? OrderNote = null);
 
     /// <summary>An order of the history: received the afternoon before, issued at IssueUtc, delivered two hours later.</summary>
     private sealed class Planned(DateTime orderUtc, DateTime issueUtc, string customer, string? note, List<(string Sku, int Qty)> lines)
@@ -210,6 +236,8 @@ public static class DbSeeder
         var receipts = new List<GoodsReceipt>();
         // Receipts of goods purchasing ordered from a replenishment report: their purchase order points back to it.
         var reportOf = new Dictionary<GoodsReceipt, ReplenishmentReport>();
+        // When purchasing placed the order behind a receipt, and its note, when not the defaults.
+        var orderOf = new Dictionary<GoodsReceipt, (DateTime? At, string? Note)>();
 
         // A lot is a receipt detail line (Hình 3.10). Receipts in the seed are approved an hour after arrival, which records stock.
         GoodsReceiptDetail NewLot(P p, int qty, DateTime receivedUtc, LotStatus status = LotStatus.Normal)
@@ -321,6 +349,44 @@ public static class DbSeeder
             foreach (var s in stock.Values) Check(s, t);
         }
 
+        // Purchasing acts on a proposal of the report made on day `day`: the order and the delivery it brings.
+        var purchaseNo = 0;
+        void PurchaseFrom(ReplenishmentReport report, Stock s, int proposed, int day, Purchase buy)
+        {
+            if (buy.Buy == Buy.Skip) return;
+            var ordered = buy.Buy switch
+            {
+                Buy.More => (int)Math.Ceiling(proposed * 1.25 / 10) * 10,
+                Buy.Less => Math.Max(1, (int)Math.Round(proposed * 0.6 / 5) * 5),
+                _ => proposed,
+            };
+            var orderDelay = buy.Buy == Buy.LateOrder ? buy.Days : 0;
+            var supplierDelay = buy.Buy == Buy.LateSupplier ? buy.Days : 0;
+            var delivered = buy.Buy == Buy.Short ? (int)Math.Round(ordered * 0.7) : ordered;
+            var unit = s.P.Unit;
+            var orderedAt = report.CreatedAt.AddHours(2).AddDays(orderDelay);
+            if (orderedAt > utcNow && orderDelay > 0) return; // not ordered yet
+            arrivals.Add(new(day + orderDelay + s.P.Lead + supplierDelay, s.P, delivered,
+                supplierDelay > 0 ? $"Hàng đặt theo báo cáo đề xuất bổ sung, nhà cung cấp giao trễ {supplierDelay} ngày so với hẹn"
+                    : "Hàng đặt theo báo cáo đề xuất bổ sung",
+                report, ordered, orderedAt,
+                delivered != ordered ? $"Nhà cung cấp giao thiếu {ordered - delivered} {unit} so với đơn mua, hẹn giao bù đợt sau." : null,
+                buy.Buy switch
+                {
+                    Buy.More => $"Đặt {ordered} {unit} thay vì {proposed}, đặt gộp thêm hàng cùng nhà cung cấp để được chiết khấu theo số lượng.",
+                    Buy.Less => $"Đặt {ordered} {unit} thay vì {proposed}: ngân sách mua hàng tháng này còn hạn chế.",
+                    Buy.LateOrder => $"Chờ nhà cung cấp báo giá mới, đặt sau báo cáo {orderDelay} ngày.",
+                    _ => null,
+                }));
+            if (buy.Buy != Buy.More) return;
+            // Added to the same order without a proposal (đặt gộp): the supplier's next product still sold, about 10 days of demand.
+            var same = Catalog.Where(x => x.Sup == s.P.Sup && x.First < day && x.Last >= day).ToList();
+            var extra = same[(same.IndexOf(s.P) + 1) % same.Count];
+            if (extra == s.P) return;
+            var qty = Math.Max(10, (int)Math.Round(extra.D * 10 / 10) * 10);
+            arrivals.Add(new(day + s.P.Lead, extra, qty, "Hàng đặt theo báo cáo đề xuất bổ sung", report, qty, orderedAt));
+        }
+
         int Changed(Stock s, ReplenishmentProposal r, Change change)
         {
             var q = r.OriginalQuantity;
@@ -379,15 +445,18 @@ public static class DbSeeder
         }
 
         // A supplier delivery: one receipt, approved an hour later.
-        void Supply(string sup, DateTime arrive, string note, List<(P P, int Qty)> goods, ReplenishmentReport? report = null)
+        void Supply(string sup, DateTime arrive, List<Arrival> goods)
         {
-            var r = ReceiptFor(sup, arrive, note);
-            if (report is not null) reportOf[r] = report;
-            var before = r.Details.Count;
-            foreach (var (p, qty) in goods)
+            var r = ReceiptFor(sup, arrive, goods[0].Note);
+            if (goods.Select(a => a.Report).FirstOrDefault(x => x != null) is { } report) reportOf[r] = report;
+            var orderedAt = goods.Min(a => a.OrderedAt);
+            var orderNote = goods.Select(a => a.OrderNote).FirstOrDefault(n => n != null);
+            if (orderedAt is not null || orderNote is not null) orderOf[r] = (orderedAt, orderNote);
+            foreach (var a in goods)
             {
+                var (p, qty) = (a.P, a.Qty);
                 var s = stock[p.Sku];
-                if (p.Sku == "THT-01" && defect is null && qty > 24)
+                if (p.Sku == "THT-01" && defect is null && qty > 24 && (a.Ordered ?? qty) == qty)
                 {
                     // UC_04: 12 boards of this delivery failed QC. They became a separate lot on the same receipt,
                     // the abnormal report was approved and the lot is locked ("Đã khóa").
@@ -396,7 +465,13 @@ public static class DbSeeder
                     defect.Note = "Nứt mặt thớt khi sấy";
                     AddLot(s, r, defect);
                 }
-                else AddLot(s, r, NewLot(p, qty, arrive));
+                else
+                {
+                    var lot = NewLot(p, qty, arrive);
+                    // Delivered short: the lot keeps the ordered quantity and the note on the difference (UC_04 4.1).
+                    if (a.Ordered is { } ordered && ordered != qty) { lot.DocumentQuantity = ordered; lot.Note = a.LotNote; }
+                    AddLot(s, r, lot);
+                }
             }
             foreach (var s in goods.Select(g => stock[g.P.Sku]).Distinct())
             {
@@ -412,7 +487,7 @@ public static class DbSeeder
             var shortages = o.Lines.Select(l => (S: stock[l.Sku], Missing: l.Qty - stock[l.Sku].Lots.Where(x => x.At <= o.IssueUtc).Sum(x => x.Free.Count)))
                 .Where(x => x.Missing > 0).ToList();
             foreach (var g in shortages.GroupBy(x => x.S.P.Sup))
-                Supply(g.Key, o.IssueUtc.AddHours(-2), "Nhập gấp vì không đủ hàng giao đơn", g.Select(x => (x.S.P, x.Missing + Cover(x.S, 7))).ToList());
+                Supply(g.Key, o.IssueUtc.AddHours(-2), g.Select(x => new Arrival(0, x.S.P, x.Missing + Cover(x.S, 7), "Nhập gấp vì không đủ hàng giao đơn")).ToList());
             var delivered = o.IssueUtc.AddHours(2);
             // Drivers take turns (not drawn from rnd, so the rest of the history stays the same).
             var driver = Drivers[issues.Count % Drivers.Length];
@@ -498,7 +573,7 @@ public static class DbSeeder
             events.Add((arrive, 1, () =>
             {
                 foreach (var group in arrivals.Where(a => a.Day == d0).GroupBy(a => a.P.Sup))
-                    Supply(group.Key, arrive, group.First().Note, group.Select(a => (a.P, a.Qty)).ToList(), group.Select(a => a.Report).FirstOrDefault(r => r != null));
+                    Supply(group.Key, arrive, group.ToList());
             }));
 
             // 08:30: the manager goes through the proposals that are due.
@@ -528,8 +603,7 @@ public static class DbSeeder
                     }
                     report ??= NewReport(At(d0, 8, 30));
                     AddToReport(report, r, s, at);
-                    // Purchasing orders outside the system after the report; the goods come with the supplier's next delivery.
-                    arrivals.Add(new(d0 + s.P.Lead, s.P, r.ProposedQuantity, "Hàng đặt theo báo cáo đề xuất bổ sung", report));
+                    PurchaseFrom(report, s, r.ProposedQuantity, d0, Purchasing[purchaseNo++ % Purchasing.Length]);
                 }
             }));
 
@@ -607,30 +681,36 @@ public static class DbSeeder
         foreach (var r in receipts.OrderBy(r => r.ReceiptDate)) r.Code = Next(CodeGenerator.Receipt, r.ReceiptDate);
         // Every delivery came against a purchase order (đơn mua hàng) for what arrived: placed from the replenishment report the
         // same morning when the goods were proposed, otherwise one lead time before the delivery.
+        // The supplier promises delivery one lead time after the order (ExpectedDate); a late delivery comes after it.
         var lead = Catalog.ToDictionary(p => p.Sku, p => p.Lead);
+        DateTime NotAfterNow(DateTime t) => t < utcNow ? t : utcNow;
         foreach (var r in receipts)
         {
             var report = reportOf.GetValueOrDefault(r);
+            var (orderedAt, orderNote) = orderOf.GetValueOrDefault(r);
+            var maxLead = r.Details.Max(d => lead[d.Product.SKU]);
+            var orderDate = NotAfterNow(orderedAt ?? report?.CreatedAt.AddHours(2) ?? r.ReceiptDate.AddDays(-maxLead));
             var po = new PurchaseOrder
             {
-                Supplier = r.Supplier, Report = report,
-                OrderDate = report?.CreatedAt.AddHours(2) ?? r.ReceiptDate.AddDays(-r.Details.Max(d => lead[d.Product.SKU])),
-                ExpectedDate = VnTime.Today(r.ReceiptDate), Status = PurchaseOrderStatus.Received,
+                Supplier = r.Supplier, Report = report, OrderDate = orderDate, Note = orderNote,
+                ExpectedDate = VnTime.Today(orderDate).AddDays(maxLead), Status = PurchaseOrderStatus.Received,
             };
+            // Ordered = received, or the quantity on the order when the supplier delivered short.
             foreach (var g in r.Details.GroupBy(d => d.Product))
-                po.Details.Add(new PurchaseOrderDetail { Product = g.Key, Quantity = g.Select(d => d.DocumentQuantity).FirstOrDefault(q => q != null) ?? g.Sum(d => d.Quantity) });
+                po.Details.Add(new PurchaseOrderDetail { Product = g.Key, Quantity = g.Sum(d => d.DocumentQuantity ?? d.Quantity) });
             r.PurchaseOrder = po;
         }
         // Goods ordered but not delivered yet (due after today): open purchase orders, "Chờ giao".
         var onTheWay = arrivals.Where(a => a.Day > 0).GroupBy(a => (a.P.Sup, a.Day, a.Report)).Select(g =>
         {
+            var maxLead = g.Max(a => a.P.Lead);
+            var orderDate = NotAfterNow(g.Min(a => a.OrderedAt) ?? g.Key.Report?.CreatedAt.AddHours(2) ?? At(g.Key.Day - maxLead, 9));
             var po = new PurchaseOrder
             {
-                Supplier = sups[g.Key.Sup], Report = g.Key.Report,
-                OrderDate = g.Key.Report?.CreatedAt.AddHours(2) ?? At(g.Key.Day - g.Max(a => a.P.Lead), 9),
-                ExpectedDate = today.AddDays(g.Key.Day), Status = PurchaseOrderStatus.Open,
+                Supplier = sups[g.Key.Sup], Report = g.Key.Report, OrderDate = orderDate, Note = g.Select(a => a.OrderNote).FirstOrDefault(n => n != null),
+                ExpectedDate = VnTime.Today(orderDate).AddDays(maxLead), Status = PurchaseOrderStatus.Open,
             };
-            foreach (var a in g.GroupBy(a => a.P)) po.Details.Add(new PurchaseOrderDetail { Product = products[a.Key.Sku], Quantity = a.Sum(x => x.Qty) });
+            foreach (var a in g.GroupBy(a => a.P)) po.Details.Add(new PurchaseOrderDetail { Product = products[a.Key.Sku], Quantity = a.Sum(x => x.Ordered ?? x.Qty) });
             return po;
         }).ToList();
         foreach (var po in receipts.Select(r => r.PurchaseOrder!).Concat(onTheWay).OrderBy(p => p.OrderDate)) po.ExternalCode = Next("MH", po.OrderDate);
